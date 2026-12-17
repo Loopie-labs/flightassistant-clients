@@ -87,9 +87,9 @@ jobs:
           fi
           # npm provenance needs a public source repository; private repos publish without it.
           if [[ "${{ github.event.repository.private }}" == "true" ]]; then
-            npm --prefix cli publish --access public
+            npm publish ./cli --access public
           else
-            npm --prefix cli publish --provenance --access public
+            npm publish ./cli --provenance --access public
           fi
           echo "published=true" >> "${GITHUB_OUTPUT}"
 
