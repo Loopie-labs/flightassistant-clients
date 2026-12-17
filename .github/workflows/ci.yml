@@ -31,3 +31,16 @@ jobs:
           cache-dependency-path: mcp-server/package-lock.json
       - run: npm --prefix mcp-server ci
       - run: npm --prefix mcp-server test
+
+  client:
+    name: Shared client package tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: packages/client/package-lock.json
+      - run: npm --prefix packages/client ci
+      - run: npm --prefix packages/client test

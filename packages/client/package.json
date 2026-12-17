@@ -1,0 +1,48 @@
+{
+  "name": "@flightassistant/client",
+  "version": "0.1.0",
+  "description": "Shared authentication credentials, browser login, and PX4 ULog validation helpers for FlightAssistant clients.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/test",
+    "!dist/**/*.map",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "prepublishOnly": "npm test",
+    "preview": "npm pack --dry-run"
+  },
+  "keywords": [
+    "flightassistant",
+    "px4",
+    "ulog",
+    "drone",
+    "uav"
+  ],
+  "homepage": "https://flightassistant.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Loopie-labs/flightassistant-clients.git",
+    "directory": "packages/client"
+  },
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}
