@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "flightassistant": {
+      "command": "npx",
+      "args": ["-y", "@flightassistant/mcp"]
+    }
+  }
+}

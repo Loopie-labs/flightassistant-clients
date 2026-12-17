@@ -1,0 +1,33 @@
+# Changelog
+
+## Unreleased
+
+### Removed
+- `fa extract` and `fa gate` (local, zero-upload SITL analysis). V1 analysis is server-backed only. `fa analyze` still never uploads companion bags and now says they are not supported yet.
+
+## 1.2.0
+
+### New
+- `fa params <flight_id> --search "<question>"` finds the PX4 parameters behind a plain-English question ("what happens when the RC signal is lost"), with this flight's value, the default, and what the value means, plus the list of choices for the top match.
+- `fa plots <flight_id> --out-dir <dir>` saves several plots as PNG files in one go (all recipes, or `--recipe a,b`), skipping any recipe the log can't draw. `--md` prints a table of the saved files.
+- `fa fleet --fail-on watch|alert` exits `3` when a vehicle or alert is at or above that level, for nightly checks. `fa fleet` now prints a table of vehicles and each alert's next step; `--md` gives a summary for a GitHub issue.
+- `fa watch <folder>` uploads each new `.ulg` once it has finished copying, prints one line per flight, and remembers what it uploaded. `--skip-existing`, `--recursive`, `--label`, `--interval`, `--once`, `--fail-on`.
+
+## 1.1.0
+
+### New
+- `fa demo` analyzes a public sample PX4 flight (an IMU fault that ends in a failsafe), so you can see a report before uploading your own log.
+- First use signs you in automatically: if no API key is set and the shell is interactive, `fa analyze` (and every other API command) opens the browser sign-in and then carries on. In CI it prints how to set `FLIGHTASSISTANT_API_KEY`.
+- New commands that work on uploaded flights (the same analysis the MCP server offers):
+  - `fa timeline <flight_id>`: failure timeline with the failsafe trigger, PX4 reason flags, and the events before and after it.
+  - `fa phases <flight_id>`: flight phases by mode, with armed, in-air, and failsafe state.
+  - `fa events <flight_id>`: decoded PX4 events, console messages, and flag changes in one time-ordered list (`--level`, `--start`, `--end`, `--no-flags`).
+  - `fa query <flight_id> "<SQL>"`: read-only SQL over the flight's telemetry (`--max-rows`, `--csv`, `--json`).
+  - `fa compare <flight_a> <flight_b>`: findings fixed, new, and still present, metric changes, and parameter differences (`--md`, `--fail-on`, `--include-calibration`).
+- `fa analyze <folder>` uploads every `.ulg` in a folder (`--recursive` for subfolders) and ends with a summary table, one row per flight. In Markdown the table comes first, ready for a PR comment.
+
+### Fixed
+- `fa extract` and `fa gate` print one plain error line instead of a Python traceback (set `FLIGHTASSISTANT_DEBUG=1` for the traceback), and say which Python package is missing when dependencies are not installed.
+- Vehicle-side findings (for example `vehicle.allocator_saturation_sustained`) printed `None` or `undefined` as their text; they now show their title.
+- The local SITL gate now lists vehicle health (sensors, estimator, power) as "not checked", so a PASS is no longer read as a healthy vehicle. Use `fa analyze` for full vehicle diagnostics.
+- The hint shown when `fa extract`/`fa gate` run outside a source checkout pointed to a container image that is not published; it now suggests `fa analyze`.

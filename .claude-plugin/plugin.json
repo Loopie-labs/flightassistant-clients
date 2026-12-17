@@ -1,0 +1,14 @@
+{
+  "name": "flightassistant",
+  "version": "0.2.0",
+  "description": "Deterministic PX4 ULog (.ulg) flight diagnostics, telemetry plotting, and parameter intelligence over MCP.",
+  "author": {
+    "name": "FlightAssistant",
+    "url": "https://flightassistant.app"
+  },
+  "homepage": "https://flightassistant.app/mcp",
+  "license": "Apache-2.0",
+  "keywords": ["px4", "ulog", "drone", "uav", "flight-analysis", "crash-triage", "mcp"],
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills"
+}

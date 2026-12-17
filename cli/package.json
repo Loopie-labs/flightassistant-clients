@@ -1,0 +1,59 @@
+{
+  "name": "@flightassistant/cli",
+  "version": "1.2.0",
+  "description": "Developer CLI for FlightAssistant — upload PX4 .ulg logs, inspect severity-filtered flight reports, run CI gates, and debug telemetry from your terminal.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "fa": "dist/cli.js",
+    "flightassistant": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "!dist/test",
+    "!dist/**/*.map",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "prepublishOnly": "npm test",
+    "preview": "npm pack --dry-run"
+  },
+  "keywords": [
+    "flightassistant",
+    "px4",
+    "ulog",
+    "drone",
+    "uav",
+    "cli",
+    "flight-log",
+    "flight-analysis",
+    "crash-analysis",
+    "telemetry",
+    "robotics"
+  ],
+  "homepage": "https://flightassistant.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Loopie-labs/flightassistant-clients.git",
+    "directory": "cli"
+  },
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}
