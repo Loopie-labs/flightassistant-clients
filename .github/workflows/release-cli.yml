@@ -63,7 +63,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p release-artifacts
-          TARBALL_NAME="$(npm --prefix cli pack --pack-destination ../release-artifacts | tail -n 1)"
+          TARBALL_NAME="$(npm pack ./cli --pack-destination release-artifacts | tail -n 1)"
           TARBALL_PATH="release-artifacts/${TARBALL_NAME}"
           LOCAL_SHA="$(sha256sum "${TARBALL_PATH}" | awk '{print $1}')"
           echo "tarball_name=${TARBALL_NAME}" >> "${GITHUB_OUTPUT}"
