@@ -84,18 +84,23 @@ report/topic/plot reads answer `409 flight_not_ready` with `Retry-After` until r
 
 API flights appear under your account in the web dashboard alongside browser uploads.
 
-## Errors and limits
+## Errors, plans, and limits
 
 Errors are `{"error": {"code": "...", "message": "..."}}` with a matching HTTP
-status. Notable codes: `unauthorized` (401), `not_found` (404, also for other
-users' flights), `flight_not_ready` / `flight_failed` (409), `invalid_request`
-(422), `rate_limited` and `daily_limit_exceeded` (429, with `Retry-After`).
+status. Notable codes: `unauthorized` (401), `upgrade_required` (403, e.g.
+fleet health on the Free plan), `not_found` (404, also for other users' flights),
+`flight_not_ready` / `flight_failed` (409), `invalid_request` (422),
+`rate_limited`, `daily_limit_exceeded`, and `monthly_limit_exceeded` (429, with
+`Retry-After`).
 
-| Limit | Default |
-| --- | --- |
-| Requests per minute, per key | 60 |
-| Log size | 512 MB |
-| Active keys per user | 10 |
+| Limit | Free | Team |
+| --- | --- | --- |
+| Flights per UTC month | 20 | Custom per design partner |
+| Requests per minute, per key | 60 | 60 |
+| Log size | 512 MB | 512 MB |
+| Raw `.ulg` retention | 14 days (derived reports kept) | 14 days |
+| Fleet health & drift analytics | Upgrade required (`403`) | Included |
+| Active keys per user | 10 | 10 |
 
 ## Versioning
 
