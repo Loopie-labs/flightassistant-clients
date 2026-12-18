@@ -4,9 +4,13 @@ import type { FlightReport } from "../api-client.js";
 import { parseCliArgs } from "../args.js";
 import {
   evaluateFailOn,
+  evaluateGate,
   filterReport,
+  matchesIgnorePattern,
   normalizeSeverity,
   parseAspectFilter,
+  parseFailIf,
+  parseIgnorePatterns,
   parseMinSeverity,
   parseSectionFilter,
   parseSeverityFilter,
@@ -285,5 +289,110 @@ describe("report formatting modes", () => {
     const parsedJson = JSON.parse(fOnly);
     assert.equal(parsedJson.findings.length, 2);
     assert.equal(parsedJson.total_findings, 15);
+  });
+
+  it("renders cross-subsystem synthesis causal chains and hypotheses in human, markdown, and --section synthesis", () => {
+    const withSyn: FlightReport = {
+      ...makeLargeReport(),
+      synthesis: {
+        causal_chains: [
+          {
+            chain_id: "chain_1",
+            pattern: "propulsion_to_incident",
+            summary: "Propulsion or control-allocation loss preceded failsafe or crash signature",
+            start_t_rel_s: 19.2,
+            steps: [
+              { capability: "propulsion", id: "critical_low_thrust_margin", t_rel_s: 19.2 },
+              { capability: "crash", id: "explicit_px4_failure_trigger", t_rel_s: 19.7 },
+            ],
+          },
+        ],
+        hypotheses: [
+          {
+            id: "propulsion_authority_loss",
+            title: "Native propulsion/ESC failure reducing thrust or torque authority",
+            confidence: "high",
+            recommended_verification: ["Inspect the affected motor/ESC/propeller assembly."],
+          },
+        ],
+      },
+    };
+    const human = formatHumanReport(withSyn, { color: false });
+    assert.ok(human.includes("Cross-Subsystem Synthesis:"));
+    assert.ok(human.includes("T+19.2s"));
+    assert.ok(human.includes("[HIGH] Native propulsion/ESC failure"));
+    assert.ok(human.includes("verify: Inspect the affected motor/ESC/propeller assembly."));
+
+    const md = formatMarkdownReport(withSyn);
+    assert.ok(md.includes("## Cross-Subsystem Synthesis"));
+    assert.ok(md.includes("**[HIGH]** Native propulsion/ESC failure"));
+
+    const synOnly = formatHumanReport(withSyn, {
+      sections: parseSectionFilter("synthesis"),
+      color: false,
+    });
+    assert.ok(synOnly.includes("Cross-Subsystem Synthesis:"));
+    assert.ok(!synOnly.includes("FlightAssistant Report"));
+  });
+
+  it("evaluates compound --fail-if, --ignore globs, and --fail-on-not-evaluated CI gates", () => {
+    const report: FlightReport = {
+      ...makeLargeReport(),
+      flight_id: "flt-gate",
+      verdict: "finding",
+      findings: [
+        { id: "vib.z_excess", severity: "high", title: "Elevated Z-axis vibration", t_start_s: 12.0, detail: "Z RMS 4.2 m/s^2" },
+        { id: "ekf.innov", severity: "medium", title: "Velocity innovation spike", t_start_s: 20.5, detail: "XY innovation peak" },
+      ],
+      boundary: {
+        tier: 1,
+        verdict: {
+          origin: "autonomy_side",
+          confidence: "high",
+          tier: 1,
+          evidence: ["boundary.offboard_gap"],
+          contributing: [],
+          ruled_out: [],
+          not_evaluated: [],
+        },
+        findings: [
+          {
+            id: "boundary.offboard_gap",
+            analyzer: "offboard",
+            tier: 1,
+            severity: "high",
+            summary: "Offboard stream stalled",
+            t_start_s: 31.2,
+          },
+        ],
+      },
+      coverage: { complete: false, evaluated: [], not_applicable: [], not_logged: ["battery_status"], incomplete: [] },
+    };
+
+    const parsedRules = parseFailIf("critical>=1, high>=2");
+    assert.equal(parsedRules.length, 2);
+    assert.throws(() => parseFailIf("fatal>=1"), /Invalid --fail-if/);
+
+    // Without ignore: 2 high findings (1 main + 1 boundary) -> fails high>=2
+    const ev1 = evaluateGate(report, { failIf: "high>=2" });
+    assert.equal(ev1.failed, true);
+    assert.equal(ev1.verdict, "fail");
+    assert.equal(ev1.finding_counts.high, 2);
+    assert.equal(ev1.annotations.length, 2);
+
+    // Ignore vib.* via glob -> only 1 high remains -> passes high>=2
+    const ignores = parseIgnorePatterns("vib.*, *innovation*");
+    assert.equal(matchesIgnorePattern({ id: "vib.z_excess", title: "" }, ignores), true);
+    const ev2 = evaluateGate(report, { failIf: "critical>=1, high>=2", ignore: ignores });
+    assert.equal(ev2.failed, false);
+    assert.equal(ev2.finding_counts.high, 1);
+    assert.equal(ev2.finding_counts.medium, 0);
+    assert.equal(ev2.ignored_findings.length, 2);
+
+    // --fail-on-not-evaluated catches coverage gap
+    const ev3 = evaluateGate(report, { ignore: ignores, failOnNotEvaluated: true });
+    assert.equal(ev3.failed, true);
+    assert.deepEqual(ev3.not_evaluated, ["battery_status"]);
+    assert.ok(ev3.failure_reasons[0].includes("battery_status"));
   });
 });

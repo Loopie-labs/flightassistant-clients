@@ -28,6 +28,7 @@ const COMMANDS = [
   "vehicles",
   "vehicle",
   "fleet",
+  "companion",
   "watch",
   "feedback",
   "demo",
@@ -111,7 +112,7 @@ _flightassistant_complete() {
   case "\${cmd}" in
     analyze|upload)
       if [[ "\${cur}" == -* ]]; then
-        COMPREPLY=( $(compgen -W "${REPORT_FLAGS.join(" ")} --label --filename --no-wait --timeout --open --share --expires --quiet --recursive" -- "\${cur}") )
+        COMPREPLY=( $(compgen -W "${REPORT_FLAGS.join(" ")} --fail-if --ignore --fail-on-not-evaluated --eval-out --companion --compare-with --label --filename --no-wait --timeout --open --share --expires --quiet --recursive" -- "\${cur}") )
       else
         COMPREPLY=( $(compgen -f -X '!*.ulg' -- "\${cur}") $(compgen -d -- "\${cur}") )
       fi
@@ -142,7 +143,15 @@ _flightassistant_complete() {
       return 0
       ;;
     fleet)
-      COMPREPLY=( $(compgen -W "--fail-on --md --json --out" -- "\${cur}") )
+      COMPREPLY=( $(compgen -W "--fail-on --format --min-level --webhook --webhook-secret --notify-on --md --json --out" -- "\${cur}") )
+      return 0
+      ;;
+    companion)
+      if [[ \${COMP_CWORD} -eq 2 ]]; then
+        COMPREPLY=( $(compgen -W "prepare attach" -- "\${cur}") )
+      else
+        COMPREPLY=( $(compgen -W "--inspect --topics --out --json" -- "\${cur}") $(compgen -f -- "\${cur}") )
+      fi
       return 0
       ;;
     watch)
@@ -198,6 +207,7 @@ _flightassistant() {
     'vehicles:List vehicles'
     'vehicle:Inspect a vehicle, --health, or --trends'
     'fleet:Show fleet health overview'
+    'companion:Prepare or attach slim companion telemetry'
     'watch:Upload new logs as they appear in a folder'
     'feedback:Rate a finding'
     'demo:Analyze a sample PX4 crash flight'
@@ -298,6 +308,7 @@ for bin in fa flightassistant
   complete -c $bin -n "__fish_use_subcommand" -a "vehicles" -d "List vehicles"
   complete -c $bin -n "__fish_use_subcommand" -a "vehicle" -d "Inspect a vehicle"
   complete -c $bin -n "__fish_use_subcommand" -a "fleet" -d "Fleet health overview"
+  complete -c $bin -n "__fish_use_subcommand" -a "companion" -d "Prepare or attach slim companion telemetry"
   complete -c $bin -n "__fish_use_subcommand" -a "watch" -d "Upload new logs from a folder"
   complete -c $bin -n "__fish_use_subcommand" -a "feedback" -d "Rate a finding"
   complete -c $bin -n "__fish_use_subcommand" -a "demo" -d "Analyze a sample crash flight"

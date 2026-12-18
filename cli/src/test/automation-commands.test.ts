@@ -102,6 +102,34 @@ describe("automation commands: params --search, plots --out-dir, fleet --fail-on
         send(200, FLEET);
         return;
       }
+      if (req.method === "GET" && url.pathname === "/v1/fleet/digest") {
+        const fmt = url.searchParams.get("format") ?? "markdown";
+        const minLevel = url.searchParams.get("min_level") ?? "all";
+        send(200, {
+          event: "fleet.digest",
+          badge: "WATCH",
+          summary: FLEET.summary,
+          alerts: FLEET.alerts,
+          vehicles_needing_attention: [],
+          peer_outliers: [],
+          battery_packs: [],
+          dashboard_url: "https://flightassistant.app/vehicles",
+          markdown: `# Fleet Drift Digest (${minLevel})\nBadge: WATCH`,
+          slack: fmt === "slack" ? { text: "Slack fleet digest: WATCH", blocks: [] } : null,
+          discord: fmt === "discord" ? { content: "Discord fleet digest: WATCH" } : null,
+        });
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/v1/fleet/digest/send") {
+        send(200, {
+          sent: true,
+          delivered: true,
+          badge: "WATCH",
+          matched_alerts: 1,
+          reason: `Delivered ${body.format} digest to webhook`,
+        });
+        return;
+      }
       if (req.method === "POST" && url.pathname === "/v1/flights") {
         uploads++;
         const id = `flt-w${uploads}`;
@@ -225,6 +253,26 @@ describe("automation commands: params --search, plots --out-dir, fleet --fail-on
 
     assert.equal((await run(["fleet", "--fail-on", "high"])).code, 2);
     assert.equal((await run(["analyze", "x.ulg", "--fail-on", "watch"])).code, 2);
+
+    const slackDigest = await run(["fleet", "--format", "slack", "--min-level", "watch", "--fail-on", "watch"]);
+    assert.equal(slackDigest.code, 3);
+    assert.ok(slackDigest.out.includes("Slack fleet digest: WATCH"));
+
+    const discordDigest = await run(["fleet", "--format", "discord"]);
+    assert.equal(discordDigest.code, 0);
+    assert.ok(discordDigest.out.includes("Discord fleet digest: WATCH"));
+
+    const webhookWatch = await run([
+      "fleet",
+      "--webhook",
+      "https://hooks.slack.com/services/T00/B00/X",
+      "--notify-on",
+      "watch",
+      "--fail-on",
+      "watch",
+    ]);
+    assert.equal(webhookWatch.code, 3);
+    assert.ok(webhookWatch.out.includes("Delivered slack digest to webhook"));
   });
 
   it("uploads new logs from a folder once, remembers them, and skips files still being copied", async () => {

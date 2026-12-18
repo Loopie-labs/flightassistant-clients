@@ -2,6 +2,7 @@ export * from "./ansi.js";
 export * from "./api-client.js";
 export * from "./args.js";
 export * from "./cli.js";
+export * from "./companion.js";
 export * from "./completions.js";
 export * from "./credentials.js";
 export * from "./login.js";

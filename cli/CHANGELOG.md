@@ -1,9 +1,19 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
+
+### New
+- **Zero-dependency companion prep & upload (`fa companion` / `fa analyze --companion`):**
+  - `fa companion prepare <bag.mcap|bag.db3|log.jsonl> [--inspect] [-o slim.mcap] [--topics a,b] [--json]` inspects and locally strips camera images, point clouds, LiDAR scans, and VOXL image streams from `.mcap` (uncompressed or zstd-compressed, indexed or unindexed) before anything touches the network.
+  - `fa companion attach <flight_id> <bag.mcap|bag.db3|log.jsonl>` and `fa analyze <flight.ulg> --companion <bag.mcap|bag.db3|log.jsonl>` attach the stripped companion bag automatically for PX4 + autonomy boundary diagnosis.
+- **CI gate & baseline regression flags (`fa analyze`, `fa report`, `fa findings`):**
+  - `--fail-if "<rules>"` (e.g. `"critical>=1, high>=3"`), `--ignore <glob,...>`, `--fail-on-not-evaluated`, `--eval-out <eval.json>`, and `--compare-with <flight_id|latest>`.
+- **Scheduled fleet drift digests (`fa fleet`):**
+  - `fa fleet --format slack|discord|ci|markdown|json [--min-level all|watch|alert]` and `fa fleet --webhook <url> [--webhook-secret <secret>] [--notify-on always|watch|alert]`.
+- **Account status client (`GET /v1/account`):** exposes plan tier, configurable daily/monthly/rate/size limits, and current usage.
 
 ### Removed
-- `fa extract` and `fa gate` (local, zero-upload SITL analysis). V1 analysis is server-backed only. `fa analyze` still never uploads companion bags and now says they are not supported yet.
+- `fa extract` and `fa gate` (superseded by `fa companion prepare`/`attach` and `fa analyze --fail-if`).
 
 ## 1.2.0
 

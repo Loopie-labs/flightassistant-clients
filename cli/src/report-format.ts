@@ -15,9 +15,11 @@ import {
   filterReport,
   normalizeSeverity,
   severityRank,
+  type GateEvaluation,
   type ReportFilterOptions,
   type SeverityCounts,
 } from "./report-filter.js";
+import { formatCompareHuman, formatCompareMarkdown } from "./forensics.js";
 
 const GENERIC_HEADLINE = /^expert analysis found \d+ supported finding/i;
 const DEFAULT_HUMAN_CAP = 10;
@@ -37,6 +39,8 @@ export interface FormatReportOptions {
   webUrl?: string;
   shareUrl?: string;
   filterOptions?: ReportFilterOptions;
+  evaluation?: GateEvaluation;
+  comparison?: Record<string, unknown>;
 }
 
 function formatTimestamp(tStart?: number | null, tEnd?: number | null): string | null {
@@ -232,11 +236,15 @@ export function formatHumanReport(report: FlightReport, options: FormatReportOpt
     const b = report.boundary;
     const bv = b.verdict;
     lines.push("");
-    const firstDiv =
-      bv.first_divergence_t_s != null ? `, first_divergence=T+${bv.first_divergence_t_s.toFixed(2)}s` : "";
-    lines.push(
-      `${styler.bold("Boundary Verdict:")} ${bv.origin} (confidence=${bv.confidence}, tier=${bv.tier}${firstDiv})`
-    );
+    if (bv) {
+      const firstDiv =
+        bv.first_divergence_t_s != null ? `, first_divergence=T+${bv.first_divergence_t_s.toFixed(2)}s` : "";
+      lines.push(
+        `${styler.bold("Boundary Verdict:")} ${bv.origin} (confidence=${bv.confidence}, tier=${bv.tier}${firstDiv})`
+      );
+    } else {
+      lines.push(`${styler.bold("Boundary Verdict:")} unavailable`);
+    }
     if (b.stack_profile && b.stack_profile !== "unknown") {
       lines.push(`  Stack Profile: ${b.stack_profile}`);
     }
@@ -247,10 +255,10 @@ export function formatHumanReport(report: FlightReport, options: FormatReportOpt
       lines.push(`  Clock Sync: ${sync.method}${unc}${proto}`);
     }
     if (!isCompact) {
-      if (bv.evidence?.length) {
+      if (bv?.evidence?.length) {
         lines.push(`  Evidence: ${bv.evidence.join(", ")}`);
       }
-      if (bv.not_evaluated?.length) {
+      if (bv?.not_evaluated?.length) {
         lines.push(`  Not evaluated: ${bv.not_evaluated.join(", ")}`);
       }
       if (filtered.filteredBoundaryFindings.length > 0) {
@@ -273,6 +281,31 @@ export function formatHumanReport(report: FlightReport, options: FormatReportOpt
       const unc = sync.uncertainty_ms != null ? ` (±${sync.uncertainty_ms} ms)` : "";
       const proto = sync.source_protocol ? ` [${sync.source_protocol}]` : "";
       lines.push(`Clock Sync: ${sync.method}${unc}${proto}`);
+    }
+  }
+
+  const syn = report.synthesis;
+  const synChains = (syn?.causal_chains?.length ? syn.causal_chains : syn?.progression_chains) ?? [];
+  const synHyps = syn?.hypotheses ?? [];
+  if (showSection("synthesis") && (!isCompact || sections?.has("synthesis")) && (synChains.length > 0 || synHyps.length > 0)) {
+    lines.push("");
+    lines.push(styler.bold("Cross-Subsystem Synthesis:"));
+    const chainLimit = isFull ? synChains.length : 3;
+    for (const ch of synChains.slice(0, chainLimit)) {
+      const tsPart = ch.start_t_rel_s != null ? `${styler.dim(`T+${ch.start_t_rel_s.toFixed(1)}s`)}  ` : "";
+      const stepLabels = (ch.steps ?? [])
+        .map((s) => [s.capability, s.id].filter(Boolean).join("."))
+        .filter(Boolean);
+      const chainTrail = stepLabels.length > 0 ? ` (${stepLabels.join(" -> ")})` : "";
+      lines.push(`  • ${tsPart}${ch.summary ?? ch.pattern ?? "Correlated sequence"}${styler.dim(chainTrail)}`);
+    }
+    const hypLimit = isFull ? synHyps.length : 3;
+    for (const h of synHyps.slice(0, hypLimit)) {
+      const conf = h.confidence ? `[${String(h.confidence).toUpperCase()}] ` : "";
+      lines.push(`  • ${styler.bold(`${conf}${h.title ?? h.id ?? "Hypothesis"}`)}`);
+      if (h.recommended_verification?.length) {
+        lines.push(`    ${styler.dim("verify:")} ${h.recommended_verification[0]}`);
+      }
     }
   }
 
@@ -389,6 +422,26 @@ export function formatHumanReport(report: FlightReport, options: FormatReportOpt
     }
   }
 
+  if (options.evaluation) {
+    const ev = options.evaluation;
+    const hasGate = ev.failure_reasons.length > 0 || ev.ignored_findings.length > 0;
+    if (hasGate) {
+      lines.push("");
+      lines.push(styler.bold(`CI Gate: ${ev.verdict.toUpperCase()}`));
+      for (const reason of ev.failure_reasons) {
+        lines.push(`  - ${styler.red(reason)}`);
+      }
+      if (ev.ignored_findings.length > 0) {
+        lines.push(`  Ignored (${ev.ignored_findings.length}): ${ev.ignored_findings.map((i) => i.id).join(", ")}`);
+      }
+    }
+  }
+
+  if (options.comparison) {
+    lines.push("");
+    lines.push(formatCompareHuman(options.comparison, styler).trimEnd());
+  }
+
   return lines.join("\n") + "\n";
 }
 
@@ -441,15 +494,17 @@ export function formatMarkdownReport(report: FlightReport, options: FormatReport
     lines.push("");
     lines.push(`## Autonomy / PX4 Boundary Verdict`);
     lines.push("");
-    lines.push(
-      `- **Origin:** \`${bv.origin}\` (confidence: \`${bv.confidence}\`, tier: \`${bv.tier}\`${
-        bv.first_divergence_t_s != null ? `, first divergence: \`T+${bv.first_divergence_t_s.toFixed(2)}s\`` : ""
-      })`
-    );
+    if (bv) {
+      lines.push(
+        `- **Origin:** \`${bv.origin}\` (confidence: \`${bv.confidence}\`, tier: \`${bv.tier}\`${
+          bv.first_divergence_t_s != null ? `, first divergence: \`T+${bv.first_divergence_t_s.toFixed(2)}s\`` : ""
+        })`
+      );
+    }
     if (b.stack_profile && b.stack_profile !== "unknown") {
       lines.push(`- **Stack profile:** \`${b.stack_profile}\``);
     }
-    if (bv.evidence?.length) {
+    if (bv?.evidence?.length) {
       lines.push(`- **Evidence:** ${bv.evidence.map((e) => `\`${e}\``).join(", ")}`);
     }
     if (filtered.filteredBoundaryFindings.length > 0 && !isCompact) {
@@ -458,6 +513,30 @@ export function formatMarkdownReport(report: FlightReport, options: FormatReport
         const ts = formatTimestamp(bf.t_start_s, bf.t_end_s);
         lines.push(`- **[${bf.severity.toUpperCase()}]** ${ts ? `\`${ts}\` ` : ""}\`${bf.id}\` — ${boundaryFindingText(bf)}`);
       }
+    }
+  }
+
+  const syn = report.synthesis;
+  const synChains = (syn?.causal_chains?.length ? syn.causal_chains : syn?.progression_chains) ?? [];
+  const synHyps = syn?.hypotheses ?? [];
+  if (showSection("synthesis") && (!isCompact || sections?.has("synthesis")) && (synChains.length > 0 || synHyps.length > 0)) {
+    lines.push("");
+    lines.push("## Cross-Subsystem Synthesis");
+    lines.push("");
+    const chainLimit = isFull ? synChains.length : 3;
+    for (const ch of synChains.slice(0, chainLimit)) {
+      const tsPart = ch.start_t_rel_s != null ? `\`T+${ch.start_t_rel_s.toFixed(1)}s\` ` : "";
+      const stepLabels = (ch.steps ?? [])
+        .map((s) => [s.capability, s.id].filter(Boolean).join("."))
+        .filter(Boolean);
+      const chainTrail = stepLabels.length > 0 ? ` (${stepLabels.join(" -> ")})` : "";
+      lines.push(`- ${tsPart}${ch.summary ?? ch.pattern ?? "Correlated sequence"}${chainTrail}`);
+    }
+    const hypLimit = isFull ? synHyps.length : 3;
+    for (const h of synHyps.slice(0, hypLimit)) {
+      const conf = h.confidence ? `**[${String(h.confidence).toUpperCase()}]** ` : "";
+      const verify = h.recommended_verification?.length ? ` — Verify: ${h.recommended_verification[0]}` : "";
+      lines.push(`- ${conf}${h.title ?? h.id ?? "Hypothesis"}${verify}`);
     }
   }
 
@@ -533,6 +612,34 @@ export function formatMarkdownReport(report: FlightReport, options: FormatReport
     for (const lim of report.limitations) {
       lines.push(`- ${lim}`);
     }
+  }
+
+  if (options.evaluation) {
+    const ev = options.evaluation;
+    const hasGateInfo = ev.failure_reasons.length > 0 || ev.ignored_findings.length > 0;
+    if (hasGateInfo || ev.verdict === "pass") {
+      lines.push("");
+      lines.push(`## CI Gate — **${ev.verdict.toUpperCase()}**`);
+      lines.push("");
+      if (ev.failure_reasons.length > 0) {
+        for (const r of ev.failure_reasons) lines.push(`- ❌ ${r}`);
+      } else {
+        lines.push("- ✅ All configured rules passed.");
+      }
+      if (ev.ignored_findings.length > 0) {
+        lines.push("");
+        lines.push(`<details><summary>Ignored findings (${ev.ignored_findings.length})</summary>\n`);
+        for (const ig of ev.ignored_findings) {
+          lines.push(`- \`[${ig.severity.toUpperCase()}]\` \`${ig.id}\` — ${ig.title}`);
+        }
+        lines.push("\n</details>");
+      }
+    }
+  }
+
+  if (options.comparison) {
+    lines.push("");
+    lines.push(formatCompareMarkdown(options.comparison).trimEnd());
   }
 
   return lines.join("\n") + "\n";

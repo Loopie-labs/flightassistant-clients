@@ -41,7 +41,11 @@ describe("OpenAPI v1 contract", () => {
       ["/flights/compare", ["post"]],
       ["/flights/search", ["post"]],
       ["/plot-recipes", ["get"]],
+      ["/account", ["get"]],
       ["/fleet", ["get"]],
+      ["/fleet/digest", ["get"]],
+      ["/fleet/digest/send", ["post"]],
+      ["/flights/{flight_id}/companion", ["post"]],
       ["/vehicles", ["get"]],
       ["/vehicles/{vehicle_id}", ["get", "patch"]],
       ["/vehicles/{vehicle_id}/trends", ["get"]],
@@ -65,6 +69,8 @@ describe("OpenAPI v1 contract", () => {
       Flight: ["id", "status", "filename", "source", "created_at", "links", "upload"],
       FlightReport: ["flight_id", "verdict", "summary", "findings", "coverage", "recommended_actions", "boundary"],
       FleetOverview: ["summary", "vehicles", "alerts"],
+      FleetDigestResponse: ["event", "badge", "summary", "alerts", "markdown"],
+      AccountStatus: ["user_id", "plan", "fleet_health_enabled", "limits", "usage"],
       ErrorResponse: ["error"],
     };
 

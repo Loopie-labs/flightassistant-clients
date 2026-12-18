@@ -202,7 +202,7 @@ Run `npx -y @flightassistant/mcp` as a stdio server with `FLIGHTASSISTANT_API_KE
 
 ## Developer CLI
 
-Looking for a standalone terminal or CI workflow (`analyze`, `report`, `findings`, `extract`, `gate`, `share`, `topics`)?
+Looking for a standalone terminal or CI workflow (`analyze`, `report`, `findings`, `share`, `topics`)?
 Install [`@flightassistant/cli`](../cli/README.md) (shares `~/.flightassistant/config.json` with MCP):
 
 ```bash

@@ -1,5 +1,6 @@
 /**
  * Typed HTTP client for the FlightAssistant Public API (/v1).
+ * Matches schemas in LLM-Tools/The_agent_api/v1/models.py.
  */
 
 import { createReadStream } from "node:fs";
@@ -138,6 +139,51 @@ export interface Coverage {
   sync?: SyncStatus | null;
 }
 
+export interface SynthesisChainStep {
+  t_rel_s?: number | null;
+  delta_from_start_s?: number | null;
+  capability?: string;
+  id?: string;
+  severity?: string;
+  evidence_basis?: string;
+  summary?: string;
+}
+
+export interface SynthesisCausalChain {
+  chain_id?: string;
+  cluster_id?: string;
+  pattern?: string;
+  summary?: string;
+  start_t_rel_s?: number | null;
+  duration_s?: number | null;
+  leading_event?: SynthesisChainStep;
+  steps?: SynthesisChainStep[];
+  epistemic_note?: string;
+}
+
+export interface SynthesisHypothesis {
+  id?: string;
+  title?: string;
+  confidence?: string;
+  primary_signals?: string[];
+  secondary_symptoms?: string[];
+  deterministic_facts?: string[];
+  non_deterministic_uncertainties?: string[];
+  recommended_verification?: string[];
+}
+
+export interface FlightSynthesis {
+  log_start_timestamp_us?: number | null;
+  epistemic_summary?: Record<string, unknown>;
+  incident_timeline?: Array<Record<string, unknown>>;
+  correlated_clusters?: Array<Record<string, unknown>>;
+  causal_chains?: SynthesisCausalChain[];
+  progression_clusters?: Array<Record<string, unknown>>;
+  progression_chains?: SynthesisCausalChain[];
+  hypotheses?: SynthesisHypothesis[];
+  blind_spots?: Record<string, unknown>;
+}
+
 export interface FlightReport {
   flight_id: string;
   generated_at: string;
@@ -150,6 +196,7 @@ export interface FlightReport {
   recommended_actions: string[];
   coverage: Coverage;
   limitations: string[];
+  synthesis?: FlightSynthesis | null;
   boundary?: BoundaryReport | null;
   companion?: CompanionInfo | null;
 }
@@ -306,6 +353,52 @@ export interface FleetOverview {
   alerts: Array<Record<string, unknown>>;
   peer_outliers: Array<Record<string, unknown>>;
   battery_packs: Array<Record<string, unknown>>;
+}
+
+export interface FleetDigest {
+  event: "fleet.digest";
+  badge: "HEALTHY" | "WATCH" | "ALERT";
+  summary: Record<string, unknown>;
+  alerts: Array<Record<string, unknown>>;
+  vehicles_needing_attention: Array<Record<string, unknown>>;
+  peer_outliers: Array<Record<string, unknown>>;
+  battery_packs: Array<Record<string, unknown>>;
+  dashboard_url?: string | null;
+  markdown: string;
+  slack?: Record<string, unknown> | null;
+  discord?: Record<string, unknown> | null;
+}
+
+export interface FleetDigestWebhookResponse {
+  sent: boolean;
+  delivered: boolean;
+  badge: "HEALTHY" | "WATCH" | "ALERT";
+  matched_alerts: number;
+  reason: string;
+}
+
+export interface CompanionAttachResult {
+  manifest?: Record<string, unknown> | null;
+  sync?: Record<string, unknown> | null;
+}
+
+export interface AccountStatus {
+  user_id: string;
+  plan: "free" | "team" | "enterprise";
+  fleet_health_enabled: boolean;
+  limits: {
+    daily_flights: number | null;
+    monthly_flights: number | null;
+    rate_limit_per_minute: number;
+    heavy_rate_limit_per_minute: number;
+    max_ulog_bytes: number;
+  };
+  usage: {
+    flights_today: number;
+    flights_this_month: number;
+    resets_daily_at: string;
+    resets_monthly_at: string;
+  };
 }
 
 export class ApiError extends Error {
@@ -739,6 +832,50 @@ export class FlightAssistantClient {
 
   async getFleetHealth(): Promise<FleetOverview> {
     return this.requestJson<FleetOverview>("/fleet", { method: "GET" });
+  }
+
+  async getFleetDigest(
+    format: "json" | "markdown" | "ci" | "slack" | "discord" = "markdown",
+    minLevel: "all" | "watch" | "alert" = "all"
+  ): Promise<FleetDigest> {
+    const qs = `?format=${encodeURIComponent(format)}&min_level=${encodeURIComponent(minLevel)}`;
+    return this.requestJson<FleetDigest>(`/fleet/digest${qs}`, { method: "GET" });
+  }
+
+  async sendFleetDigestWebhook(body: {
+    webhook_url: string;
+    webhook_secret?: string;
+    format?: "json" | "markdown" | "ci" | "slack" | "discord";
+    min_level?: "all" | "watch" | "alert";
+    notify_on?: "always" | "watch" | "alert";
+  }): Promise<FleetDigestWebhookResponse> {
+    return this.requestJson<FleetDigestWebhookResponse>("/fleet/digest/send", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  async getAccountStatus(): Promise<AccountStatus> {
+    return this.requestJson<AccountStatus>("/account", { method: "GET" });
+  }
+
+  async attachCompanion(
+    flightId: string,
+    filePath: string,
+    uploadFilename?: string
+  ): Promise<CompanionAttachResult> {
+    const bytes = await readFile(filePath);
+    const form = new FormData();
+    const fname = uploadFilename || basename(filePath);
+    form.append("files", new Blob([bytes], { type: "application/octet-stream" }), fname);
+    return this.requestJson<CompanionAttachResult>(
+      `/flights/${encodeURIComponent(flightId)}/companion`,
+      {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(180_000),
+      }
+    );
   }
 
   // --- Finding Feedback ---

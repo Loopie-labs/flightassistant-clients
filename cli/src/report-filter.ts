@@ -1,5 +1,6 @@
 /**
- * Severity ranking, sorting, aspect/section filtering, and CI fail-on evaluation.
+ * Severity ranking, sorting, aspect/section filtering, and CI fail-on evaluation
+ * aligned with LLM-GUI/app/lib/flight-display.ts and LLM-Tools/expert_analysis.py.
  */
 
 import type { BoundaryFinding, Finding, FlightReport } from "./api-client.js";
@@ -18,6 +19,7 @@ export const SEVERITY_RANK: Record<string, number> = {
 export const VALID_SECTIONS = new Set([
   "summary",
   "findings",
+  "synthesis",
   "boundary",
   "actions",
   "coverage",
@@ -335,6 +337,207 @@ export interface FailOnEvaluation {
   failed: boolean;
   thresholdRank: number;
   matchingFindings: Array<{ severity: string; title: string; source: "report" | "boundary" }>;
+}
+
+export interface FailIfRule {
+  severity: NormalizedSeverity;
+  op: ">=" | ">" | "==" | "<=" | "<";
+  count: number;
+  raw: string;
+}
+
+export interface GateEvaluation {
+  verdict: "pass" | "fail";
+  failed: boolean;
+  failure_reasons: string[];
+  finding_counts: SeverityCounts;
+  ignored_findings: Array<{
+    id: string;
+    title: string;
+    severity: string;
+    t_start_s?: number | null;
+    source: "report" | "boundary";
+  }>;
+  not_evaluated: string[];
+  annotations: Array<{
+    level: "error" | "warning";
+    id: string;
+    severity: string;
+    t_start_s?: number | null;
+    message: string;
+  }>;
+}
+
+export function parseIgnorePatterns(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function globToRegExp(pattern: string): RegExp {
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+  return new RegExp(`^${escaped}$`, "i");
+}
+
+export function matchesIgnorePattern(
+  item: { id?: string | null; title?: string | null },
+  patterns: readonly string[]
+): boolean {
+  if (patterns.length === 0) return false;
+  const id = (item.id ?? "").trim();
+  const title = (item.title ?? "").trim();
+  return patterns.some((pat) => {
+    const re = globToRegExp(pat);
+    return (id.length > 0 && re.test(id)) || (title.length > 0 && re.test(title));
+  });
+}
+
+export function parseFailIf(raw: string): FailIfRule[] {
+  const parts = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length === 0) {
+    throw new Error("Invalid --fail-if value: expected rules like 'critical>=1, high>=3'.");
+  }
+  const rules: FailIfRule[] = [];
+  for (const part of parts) {
+    const match = part.match(/^(critical|high|medium|low|info)\s*(>=|<=|==|=|>|<)\s*(\d+)$/i);
+    if (!match) {
+      throw new Error(
+        `Invalid --fail-if rule '${part}'. Expected '<severity><op><count>', e.g. 'critical>=1, high>=3'.`
+      );
+    }
+    const sev = normalizeSeverity(match[1]);
+    const opRaw = match[2] === "=" ? "==" : (match[2] as FailIfRule["op"]);
+    const count = Number(match[3]);
+    rules.push({ severity: sev, op: opRaw, count, raw: part });
+  }
+  return rules;
+}
+
+function compareCount(actual: number, op: FailIfRule["op"], target: number): boolean {
+  switch (op) {
+    case ">=":
+      return actual >= target;
+    case ">":
+      return actual > target;
+    case "==":
+      return actual === target;
+    case "<=":
+      return actual <= target;
+    case "<":
+      return actual < target;
+  }
+}
+
+export function evaluateGate(
+  report: FlightReport,
+  options: {
+    failOn?: string;
+    failIf?: string;
+    ignore?: readonly string[];
+    failOnNotEvaluated?: boolean;
+  } = {}
+): GateEvaluation {
+  const ignorePatterns = options.ignore ?? [];
+  const allItems: Array<{
+    id: string;
+    title: string;
+    severity: string;
+    t_start_s?: number | null;
+    source: "report" | "boundary";
+  }> = [
+    ...(report.findings ?? []).map((f) => ({
+      id: f.id || f.title,
+      title: f.title,
+      severity: f.severity,
+      t_start_s: f.t_start_s,
+      source: "report" as const,
+    })),
+    ...(report.boundary?.findings ?? []).map((bf) => ({
+      id: bf.id,
+      title: bf.summary || bf.title || bf.id,
+      severity: bf.severity,
+      t_start_s: bf.t_start_s,
+      source: "boundary" as const,
+    })),
+  ];
+
+  const activeItems: typeof allItems = [];
+  const ignoredItems: GateEvaluation["ignored_findings"] = [];
+  for (const item of allItems) {
+    if (matchesIgnorePattern(item, ignorePatterns)) {
+      ignoredItems.push(item);
+    } else {
+      activeItems.push(item);
+    }
+  }
+
+  const finding_counts = countBySeverity(activeItems);
+  const failure_reasons: string[] = [];
+  const annotatedKeys = new Set<string>();
+  const annotations: GateEvaluation["annotations"] = [];
+
+  const addAnnotation = (
+    item: (typeof activeItems)[number],
+    level: "error" | "warning"
+  ) => {
+    const key = `${item.source}:${item.id}:${item.t_start_s ?? ""}`;
+    if (annotatedKeys.has(key)) return;
+    annotatedKeys.add(key);
+    const ts = item.t_start_s != null && Number.isFinite(item.t_start_s) ? ` at t=${item.t_start_s.toFixed(1)}s` : "";
+    annotations.push({
+      level,
+      id: item.id,
+      severity: normalizeSeverity(item.severity),
+      t_start_s: item.t_start_s,
+      message: `[${normalizeSeverity(item.severity).toUpperCase()}] ${item.id}${ts}: ${item.title}`,
+    });
+  };
+
+  if (options.failOn && options.failOn.trim().toLowerCase() !== "none") {
+    const thresholdRank = parseFailOnSeverity(options.failOn);
+    const matched = activeItems.filter((item) => severityRank(item.severity) >= thresholdRank);
+    if (matched.length > 0) {
+      failure_reasons.push(
+        `fail-on (${options.failOn}): ${matched.length} finding(s) at or above ${options.failOn}`
+      );
+      for (const m of sortFindingsWorstFirst(matched)) addAnnotation(m, "error");
+    }
+  }
+
+  if (options.failIf && options.failIf.trim()) {
+    const rules = parseFailIf(options.failIf);
+    for (const rule of rules) {
+      const actual = finding_counts[rule.severity];
+      if (compareCount(actual, rule.op, rule.count)) {
+        failure_reasons.push(`fail-if (${rule.raw}): ${rule.severity}=${actual}`);
+        for (const m of activeItems.filter((i) => normalizeSeverity(i.severity) === rule.severity)) {
+          addAnnotation(m, "error");
+        }
+      }
+    }
+  }
+
+  const not_evaluated = Array.from(
+    new Set([...(report.coverage?.not_logged ?? []), ...(report.coverage?.incomplete ?? [])])
+  );
+  if (options.failOnNotEvaluated && not_evaluated.length > 0) {
+    failure_reasons.push(`fail-on-not-evaluated: ${not_evaluated.join(", ")}`);
+  }
+
+  const failed = failure_reasons.length > 0;
+  return {
+    verdict: failed ? "fail" : "pass",
+    failed,
+    failure_reasons,
+    finding_counts,
+    ignored_findings: ignoredItems,
+    not_evaluated,
+    annotations,
+  };
 }
 
 export function evaluateFailOn(report: FlightReport, failOn?: string): FailOnEvaluation {

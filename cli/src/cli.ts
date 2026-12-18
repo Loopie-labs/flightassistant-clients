@@ -5,7 +5,7 @@
 
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { realpathSync, type Dirent } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, extname, resolve } from "node:path";
 import * as readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import {
@@ -65,7 +65,8 @@ import {
   worstNewFindingSeverity,
   type BatchSummaryRow,
 } from "./forensics.js";
-import { countBySeverity, evaluateFailOn, filterReport, parseFailOnSeverity, severityRank } from "./report-filter.js";
+import { countBySeverity, evaluateFailOn, evaluateGate, filterReport, parseFailOnSeverity, severityRank, type GateEvaluation } from "./report-filter.js";
+import { inspectMcapFile, prepareCompanionForUpload, type PreparedCompanionUpload } from "./companion.js";
 import {
   formatFindingsOnly,
   formatHumanReport,
@@ -186,6 +187,8 @@ function renderReportOutput(
     webUrl?: string;
     share?: Share;
     findingsOnly?: boolean;
+    evaluation?: GateEvaluation;
+    comparison?: Record<string, unknown>;
   }
 ): string {
   if (options.findingsOnly) {
@@ -214,13 +217,19 @@ function renderReportOutput(
             report: reportOut,
             url: options.webUrl,
             ...(options.share ? { share: options.share } : {}),
+            ...(options.evaluation ? { evaluation: options.evaluation } : {}),
+            ...(options.comparison ? { comparison: options.comparison } : {}),
           },
           null,
           2
         ) + "\n"
       );
     }
-    return JSON.stringify(reportOut, null, 2) + "\n";
+    return JSON.stringify(
+      options.evaluation ? { ...reportOut, evaluation: options.evaluation } : reportOut,
+      null,
+      2
+    ) + "\n";
   }
 
   if (parsed.outputFormat === "markdown") {
@@ -236,6 +245,8 @@ function renderReportOutput(
       webUrl: options.webUrl,
       shareUrl: options.share?.url,
       filterOptions: parsed.filterOptions,
+      evaluation: options.evaluation,
+      comparison: options.comparison,
     });
   }
 
@@ -251,19 +262,98 @@ function renderReportOutput(
     webUrl: options.webUrl,
     shareUrl: options.share?.url,
     filterOptions: parsed.filterOptions,
+    evaluation: options.evaluation,
+    comparison: options.comparison,
   });
 }
 
-function checkFailOn(report: FlightReport, parsed: ParsedCliArgs, io: CliIo): number {
-  if (!parsed.failOn) return 0;
-  const evalResult = evaluateFailOn(report, parsed.failOn);
-  if (!evalResult.failed) return 0;
-  if (!parsed.quiet && parsed.outputFormat !== "json") {
-    io.stderr(
-      `Fail gate triggered (--fail-on ${parsed.failOn}): ${evalResult.matchingFindings.length} matching finding(s).\n`
-    );
+function hasGateRules(parsed: ParsedCliArgs): boolean {
+  return Boolean(
+    parsed.failOn ||
+      parsed.failIf ||
+      parsed.ignore.length > 0 ||
+      parsed.failOnNotEvaluated ||
+      parsed.evalOut
+  );
+}
+
+function evaluateReportGate(report: FlightReport, parsed: ParsedCliArgs, io: CliIo): GateEvaluation {
+  const evalResult = evaluateGate(report, {
+    failOn: parsed.failOn,
+    failIf: parsed.failIf,
+    ignore: parsed.ignore,
+    failOnNotEvaluated: parsed.failOnNotEvaluated,
+  });
+  if (evalResult.failed && !parsed.quiet && parsed.outputFormat !== "json") {
+    for (const reason of evalResult.failure_reasons) {
+      io.stderr(`Fail gate triggered (${reason}).\n`);
+    }
   }
-  return 3;
+  return evalResult;
+}
+
+function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation {
+  const counts = { total: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  const reasons: string[] = [];
+  const ignored: GateEvaluation["ignored_findings"] = [];
+  const notEval = new Set<string>();
+  const annotations: GateEvaluation["annotations"] = [];
+  for (const ev of evals) {
+    counts.total += ev.finding_counts.total;
+    counts.critical += ev.finding_counts.critical;
+    counts.high += ev.finding_counts.high;
+    counts.medium += ev.finding_counts.medium;
+    counts.low += ev.finding_counts.low;
+    counts.info += ev.finding_counts.info;
+    reasons.push(...ev.failure_reasons);
+    ignored.push(...ev.ignored_findings);
+    for (const gap of ev.not_evaluated) notEval.add(gap);
+    annotations.push(...ev.annotations);
+  }
+  const failed = reasons.length > 0;
+  return {
+    verdict: failed ? "fail" : "pass",
+    failed,
+    failure_reasons: reasons,
+    finding_counts: counts,
+    ignored_findings: ignored,
+    not_evaluated: Array.from(notEval),
+    annotations,
+  };
+}
+
+async function writeEvalJsonIfRequested(evalResult: GateEvaluation, parsed: ParsedCliArgs): Promise<void> {
+  if (!parsed.evalOut) return;
+  const outPath = resolve(parsed.evalOut);
+  await mkdir(dirname(outPath), { recursive: true });
+  await writeFile(outPath, JSON.stringify(evalResult, null, 2) + "\n", "utf8");
+}
+
+async function resolveBaselineComparison(
+  client: FlightAssistantClient,
+  baselineSpec: string,
+  flightId: string,
+  includeCalibration: boolean,
+  io: CliIo,
+  quiet: boolean
+): Promise<Record<string, unknown> | undefined> {
+  let baselineId = baselineSpec.trim();
+  if (baselineId.toLowerCase() === "latest") {
+    const recent = await client.listFlights(25);
+    const prev = recent.flights.find((f) => f.id !== flightId && f.status === "ready");
+    if (!prev) {
+      if (!quiet) {
+        io.stderr("No prior ready baseline flight found for --compare-with latest; skipping comparison.\n");
+      }
+      return undefined;
+    }
+    baselineId = prev.id;
+  }
+  return client.compareFlights({
+    flight_id_a: baselineId,
+    flight_id_b: flightId,
+    ignore_calibration_params: !includeCalibration,
+  });
 }
 
 /**
@@ -703,6 +793,143 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       return 2;
     }
 
+    if (parsed.command === "companion") {
+      const sub = parsed.positional[0];
+      if (!sub || (sub !== "prepare" && sub !== "attach")) {
+        io.stderr(
+          "Usage:\n" +
+            "  fa companion prepare <bag.mcap|bag.db3|log.jsonl> [--inspect] [-o slim.mcap] [--topics a,b] [--json]\n" +
+            "  fa companion attach <flight_id> <bag.mcap|bag.db3|log.jsonl> [--topics a,b] [--json]\n"
+        );
+        return 2;
+      }
+      if (sub === "prepare") {
+        const inputPath = parsed.positional[1];
+        if (!inputPath) {
+          io.stderr(
+            "Missing bag file. Usage: fa companion prepare <bag.mcap|bag.db3|log.jsonl> [--inspect] [-o slim.mcap] [--topics a,b] [--json]\n"
+          );
+          return 2;
+        }
+        const resolvedIn = resolve(inputPath);
+        const st = await stat(resolvedIn);
+        const inExt = extname(resolvedIn).toLowerCase();
+
+        if (parsed.inspect) {
+          let mcapPath = resolvedIn;
+          if (st.isDirectory()) {
+            const entries = await readdir(resolvedIn);
+            const found = entries.find((f) => f.toLowerCase().endsWith(".mcap"));
+            if (!found) {
+              io.stderr(
+                "This directory contains no .mcap file to inspect directly (if it has .db3 files, omit --inspect or convert with `mcap convert` first).\n"
+              );
+              return 2;
+            }
+            mcapPath = resolve(resolvedIn, found);
+          } else if (inExt === ".jsonl" || inExt === ".ndjson") {
+            if (parsed.outputFormat === "json") {
+              await writeTextOutput(
+                JSON.stringify({ kind: "jsonl", path: resolvedIn, originalSizeBytes: st.size }, null, 2) + "\n",
+                parsed,
+                io,
+                "companion inspect"
+              );
+            } else {
+              await writeTextOutput(
+                `JSONL companion log: ${resolvedIn} (${(st.size / 1024).toFixed(1)} KB)\n`,
+                parsed,
+                io,
+                "companion inspect"
+              );
+            }
+            return 0;
+          } else if (inExt !== ".mcap") {
+            io.stderr(`--inspect supports .mcap files directly (got '${basename(resolvedIn)}').\n`);
+            return 2;
+          }
+
+          const inspection = await inspectMcapFile(mcapPath);
+          if (parsed.outputFormat === "json") {
+            await writeTextOutput(JSON.stringify(inspection, null, 2) + "\n", parsed, io, "companion inspect");
+            return 0;
+          }
+
+          const lines: string[] = [];
+          lines.push(`File:        ${mcapPath}`);
+          lines.push(`Size:        ${(inspection.originalSizeBytes / (1024 * 1024)).toFixed(2)} MB`);
+          lines.push(`Stack:       ${inspection.stackProfile}${inspection.hasZstd ? " (zstd compressed)" : ""}`);
+          lines.push("");
+          lines.push(`Kept boundary topics (${inspection.keptTopics.length}):`);
+          if (inspection.keptTopics.length === 0) {
+            lines.push("  (none)");
+          } else {
+            lines.push(
+              formatTable(
+                ["Topic", "Type", "Messages", "Reason"],
+                inspection.keptTopics.map((t) => [t.topic, t.msgType, String(t.messageCount), t.reason]),
+                styler
+              )
+            );
+          }
+          lines.push("");
+          lines.push(`Skipped bulk/non-boundary topics (${inspection.skippedTopics.length}):`);
+          if (inspection.skippedTopics.length === 0) {
+            lines.push("  (none)");
+          } else {
+            lines.push(
+              formatTable(
+                ["Topic", "Type", "Messages", "Reason"],
+                inspection.skippedTopics.map((t) => [t.topic, t.msgType, String(t.messageCount), t.reason]),
+                styler
+              )
+            );
+          }
+          await writeTextOutput(lines.join("\n") + "\n", parsed, io, "companion inspect");
+          return 0;
+        }
+
+        const isJsonl = st.isFile() && (inExt === ".jsonl" || inExt === ".ndjson");
+        const baseName = basename(resolvedIn).replace(/\.(mcap|db3)$/i, "") || "companion";
+        const outTarget = isJsonl ? undefined : resolve(parsed.out ?? `${baseName}_slim.mcap`);
+        if (outTarget && outTarget === resolvedIn) {
+          io.stderr("Refusing to overwrite input file in place. Pass a different -o <output.mcap> path.\n");
+          return 2;
+        }
+
+        const prepared = await prepareCompanionForUpload(inputPath, {
+          outPath: outTarget,
+          selectedTopics: parsed.topics,
+        });
+        try {
+          if (parsed.outputFormat === "json") {
+            io.stdout(
+              JSON.stringify(
+                {
+                  input: resolvedIn,
+                  output: prepared.uploadPath,
+                  kind: prepared.kind,
+                  original_size_bytes: prepared.originalSizeBytes,
+                  upload_size_bytes: prepared.uploadSizeBytes,
+                  summary: prepared.summaryText,
+                  kept_topics: prepared.stripStats?.keptTopics ?? [],
+                  skipped_topics: prepared.stripStats?.skippedTopics ?? [],
+                  stack_profile: prepared.stripStats?.stackProfile ?? null,
+                },
+                null,
+                2
+              ) + "\n"
+            );
+          } else {
+            io.stdout(`${prepared.summaryText}\nOutput: ${prepared.uploadPath}\n`);
+          }
+        } finally {
+          await prepared.cleanup();
+        }
+        return 0;
+      }
+    }
+
     const apiKey = await resolveApiKeyOrLogin(parsed, io);
     const client = new FlightAssistantClient({
       baseUrl: apiUrl,
@@ -715,19 +942,22 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         io.stderr(`Invalid --format '${parsed.rawFormat}' for '${parsed.command}'. Use human, json, or markdown.\n`);
         return 2;
       }
-      if (parsed.bag) {
-        io.stderr(
-          "The 'analyze' command uploads only .ulg files and never uploads raw companion bags, and companion bags are not supported yet.\n"
-        );
-        return 2;
-      }
       if (parsed.positional.length === 0) {
         io.stderr(`Missing file or URL. Usage: fa ${parsed.command} <file.ulg|https://...> [more_files...] [options]\n`);
         return 2;
       }
 
+      const companionPath = parsed.companion ?? parsed.bag;
       const expanded = await expandAnalyzeTargets(parsed.positional, parsed.recursive);
       const targets = expanded.files;
+      if (targets.length > 1 && (companionPath || parsed.compareWith)) {
+        io.stderr("--companion and --compare-with require a single flight log target.\n");
+        return 2;
+      }
+      if (companionPath && parsed.noWait) {
+        io.stderr("--companion cannot be combined with --no-wait because companion attachment runs once the flight is ready.\n");
+        return 2;
+      }
       if (expanded.hadFolder && parsed.reportMode === "default" && targets.length > 1) {
         // A folder of logs prints one compact report per flight, then the summary table.
         parsed = { ...parsed, reportMode: "summary" };
@@ -737,78 +967,114 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       }
       if (targets.length === 1) {
         const target = targets[0];
-        let flight: Flight;
-        const isUrl = /^https?:\/\//i.test(target);
-        if (isUrl) {
+        let preparedCompanion: PreparedCompanionUpload | undefined;
+        if (companionPath) {
+          preparedCompanion = await prepareCompanionForUpload(companionPath, {
+            selectedTopics: parsed.topics,
+          });
           if (!parsed.quiet && parsed.outputFormat !== "json") {
-            io.stderr(`Importing flight from ${target}...\n`);
+            io.stderr(`${preparedCompanion.summaryText}\n`);
           }
-          flight = await client.createFlightFromUrl(target, parsed.filename);
-        } else {
-          const validated = await validateLocalULogFile(target);
-          if (!parsed.quiet && parsed.outputFormat !== "json") {
-            io.stderr(
-              `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
+        }
+        try {
+          let flight: Flight;
+          const isUrl = /^https?:\/\//i.test(target);
+          if (isUrl) {
+            if (!parsed.quiet && parsed.outputFormat !== "json") {
+              io.stderr(`Importing flight from ${target}...\n`);
+            }
+            flight = await client.createFlightFromUrl(target, parsed.filename);
+          } else {
+            const validated = await validateLocalULogFile(target);
+            if (!parsed.quiet && parsed.outputFormat !== "json") {
+              io.stderr(
+                `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
+              );
+            }
+            flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes);
+          }
+
+          if (parsed.label) {
+            flight = await client.updateFlightLabel(flight.id, parsed.label);
+          }
+
+          const webUrl = `${appUrl}/flights/${flight.id}`;
+
+          if (parsed.noWait) {
+            if (parsed.outputFormat === "json") {
+              await writeTextOutput(JSON.stringify({ flight, url: webUrl }, null, 2) + "\n", parsed, io, "flight");
+            } else {
+              await writeTextOutput(
+                `Flight ID: ${flight.id}\nStatus:    ${flight.status}\nWeb:       ${webUrl}\n`,
+                parsed,
+                io,
+                "flight"
+              );
+            }
+            if (parsed.open) openFn(webUrl);
+            return 0;
+          }
+
+          const readyFlight =
+            flight.status === "ready"
+              ? flight
+              : await client.waitForFlightReady(flight.id, {
+                  timeoutMs: parsed.timeoutS * 1000,
+                  onPoll: !parsed.quiet && parsed.outputFormat !== "json"
+                    ? (f) => io.stderr(`Status: ${f.status}...\n`)
+                    : undefined,
+                });
+
+          if (preparedCompanion) {
+            if (!parsed.quiet && parsed.outputFormat !== "json") {
+              io.stderr(`Attaching companion (${preparedCompanion.uploadFilename}) to ${readyFlight.id}...\n`);
+            }
+            await client.attachCompanion(readyFlight.id, preparedCompanion.uploadPath, preparedCompanion.uploadFilename);
+          }
+
+          const report = await client.getFlightReport(readyFlight.id);
+          let share: Share | undefined;
+          if (parsed.share) {
+            share = await client.createShare(readyFlight.id, parsed.expiresDays);
+          }
+          let comparison: Record<string, unknown> | undefined;
+          if (parsed.compareWith) {
+            comparison = await resolveBaselineComparison(
+              client,
+              parsed.compareWith,
+              readyFlight.id,
+              parsed.includeCalibration,
+              io,
+              parsed.quiet || parsed.outputFormat === "json"
             );
           }
-          flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes);
-        }
 
-        if (parsed.label) {
-          flight = await client.updateFlightLabel(flight.id, parsed.label);
-        }
+          const evaluation = evaluateReportGate(report, parsed, io);
+          await writeEvalJsonIfRequested(evaluation, parsed);
 
-        const webUrl = `${appUrl}/flights/${flight.id}`;
+          const rendered = renderReportOutput(report, parsed, {
+            color: useColor,
+            flight: readyFlight,
+            webUrl,
+            share,
+            evaluation: hasGateRules(parsed) ? evaluation : undefined,
+            comparison,
+          });
+          await writeTextOutput(rendered, parsed, io, "report");
 
-        if (parsed.noWait) {
-          if (parsed.outputFormat === "json") {
-            await writeTextOutput(JSON.stringify({ flight, url: webUrl }, null, 2) + "\n", parsed, io, "flight");
-          } else {
-            await writeTextOutput(
-              `Flight ID: ${flight.id}\nStatus:    ${flight.status}\nWeb:       ${webUrl}\n`,
-              parsed,
-              io,
-              "flight"
+          if (demoMode && !parsed.quiet && parsed.outputFormat !== "json") {
+            io.stderr(
+              `\nTry next:\n` +
+                `  fa timeline ${readyFlight.id}     what happened, in order\n` +
+                `  fa events ${readyFlight.id} --level warning\n` +
+                `  fa analyze your-flight.ulg        diagnose your own log\n`
             );
           }
           if (parsed.open) openFn(webUrl);
-          return 0;
+          return evaluation.failed ? 3 : 0;
+        } finally {
+          await preparedCompanion?.cleanup();
         }
-
-        const readyFlight =
-          flight.status === "ready"
-            ? flight
-            : await client.waitForFlightReady(flight.id, {
-                timeoutMs: parsed.timeoutS * 1000,
-                onPoll: !parsed.quiet && parsed.outputFormat !== "json"
-                  ? (f) => io.stderr(`Status: ${f.status}...\n`)
-                  : undefined,
-              });
-
-        const report = await client.getFlightReport(readyFlight.id);
-        let share: Share | undefined;
-        if (parsed.share) {
-          share = await client.createShare(readyFlight.id, parsed.expiresDays);
-        }
-
-        const rendered = renderReportOutput(report, parsed, {
-          color: useColor,
-          flight: readyFlight,
-          webUrl,
-          share,
-        });
-        await writeTextOutput(rendered, parsed, io, "report");
-
-        if (demoMode && !parsed.quiet && parsed.outputFormat !== "json") {
-          io.stderr(
-            `\nTry next:\n` +
-              `  fa timeline ${readyFlight.id}     what happened, in order\n` +
-              `  fa events ${readyFlight.id} --level warning\n` +
-              `  fa analyze your-flight.ulg        diagnose your own log\n`
-          );
-        }
-        if (parsed.open) openFn(webUrl);
-        return checkFailOn(report, parsed, io);
       }
 
       // Multi-file / multi-URL batch analyze
@@ -817,6 +1083,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       const renderedBlocks: string[] = [];
       const jsonResults: Array<Record<string, unknown>> = [];
       const summaryRows: BatchSummaryRow[] = [];
+      const batchEvals: GateEvaluation[] = [];
 
       for (const target of targets) {
         const summaryRow: BatchSummaryRow = { target: displayName(target) };
@@ -873,6 +1140,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             share = await client.createShare(readyFlight.id, parsed.expiresDays);
           }
 
+          const evalResult = evaluateReportGate(report, parsed, io);
+          batchEvals.push(evalResult);
+
           if (parsed.outputFormat === "json") {
             const filtered = filterReport(report, parsed.filterOptions);
             jsonResults.push({
@@ -881,6 +1151,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
               report: filtered.applyToJson(report),
               url: webUrl,
               ...(share ? { share } : {}),
+              ...(hasGateRules(parsed) ? { evaluation: evalResult } : {}),
             });
           } else {
             renderedBlocks.push(
@@ -889,12 +1160,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
                 flight: readyFlight,
                 webUrl,
                 share,
+                evaluation: hasGateRules(parsed) ? evalResult : undefined,
               }).trimEnd()
             );
           }
 
           if (parsed.open) openFn(webUrl);
-          if (checkFailOn(report, parsed, io) === 3) {
+          if (evalResult.failed) {
             hasFailOnBreach = true;
           }
         } catch (err) {
@@ -906,6 +1178,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             jsonResults.push({ target, error: msg });
           }
         }
+      }
+
+      if (batchEvals.length > 0) {
+        await writeEvalJsonIfRequested(mergeGateEvaluations(batchEvals), parsed);
       }
 
       if (parsed.outputFormat === "json") {
@@ -1042,13 +1318,16 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
       const report = await client.getFlightReport(flightId);
       const webUrl = `${appUrl}/flights/${flightId}`;
+      const evaluation = evaluateReportGate(report, parsed, io);
+      await writeEvalJsonIfRequested(evaluation, parsed);
       const rendered = renderReportOutput(report, parsed, {
         color: useColor,
         webUrl,
         findingsOnly: parsed.command === "findings",
+        evaluation: hasGateRules(parsed) ? evaluation : undefined,
       });
       await writeTextOutput(rendered, parsed, io, parsed.command);
-      return checkFailOn(report, parsed, io);
+      return evaluation.failed ? 3 : 0;
     }
 
     if (parsed.command === "digest") {
@@ -1581,6 +1860,88 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     }
 
     if (parsed.command === "fleet") {
+      const validDigestFormats = new Set(["json", "markdown", "ci", "slack", "discord"]);
+      if (parsed.rawFormat && parsed.rawFormat !== "human" && !validDigestFormats.has(parsed.rawFormat)) {
+        io.stderr(
+          `Invalid --format '${parsed.rawFormat}' for 'fa fleet'. Use json, markdown, ci, slack, or discord.\n`
+        );
+        return 2;
+      }
+
+      if (parsed.webhook) {
+        const inferredFormat = (() => {
+          if (parsed.rawFormat && parsed.rawFormat !== "human") {
+            return parsed.rawFormat as "json" | "markdown" | "ci" | "slack" | "discord";
+          }
+          const u = parsed.webhook.toLowerCase();
+          if (u.includes("hooks.slack.com")) return "slack";
+          if (u.includes("discord.com/api/webhooks") || u.includes("discordapp.com/api/webhooks")) return "discord";
+          return "json";
+        })();
+        const res = await client.sendFleetDigestWebhook({
+          webhook_url: parsed.webhook,
+          ...(parsed.webhookSecret ? { webhook_secret: parsed.webhookSecret } : {}),
+          format: inferredFormat,
+          min_level: parsed.minLevel ?? "all",
+          notify_on: parsed.notifyOn ?? "watch",
+        });
+        const text =
+          parsed.outputFormat === "json"
+            ? JSON.stringify(res, null, 2) + "\n"
+            : `Fleet digest webhook: ${res.reason} (badge=${res.badge}, alerts=${res.matched_alerts})\n`;
+        await writeTextOutput(text, parsed, io, "fleet digest webhook");
+        if (res.sent && !res.delivered) {
+          return 1;
+        }
+        if (parsed.failOn && parsed.failOn !== "none") {
+          const breached =
+            res.badge === "ALERT" || (parsed.failOn === "watch" && res.badge === "WATCH");
+          if (breached) {
+            if (!parsed.quiet && parsed.outputFormat !== "json") {
+              io.stderr(`Fleet check failed (--fail-on ${parsed.failOn}).\n`);
+            }
+            return 3;
+          }
+        }
+        return 0;
+      }
+
+      if (
+        (parsed.rawFormat && ["slack", "discord", "ci"].includes(parsed.rawFormat)) ||
+        parsed.minLevel
+      ) {
+        const fmt = (
+          parsed.rawFormat && parsed.rawFormat !== "human"
+            ? parsed.rawFormat
+            : parsed.outputFormat === "json"
+              ? "json"
+              : "markdown"
+        ) as "json" | "markdown" | "ci" | "slack" | "discord";
+        const digest = await client.getFleetDigest(fmt, parsed.minLevel ?? "all");
+        let text: string;
+        if (parsed.outputFormat === "json") {
+          text = JSON.stringify(digest, null, 2) + "\n";
+        } else if (fmt === "slack" && digest.slack) {
+          text = JSON.stringify(digest.slack, null, 2) + "\n";
+        } else if (fmt === "discord" && digest.discord) {
+          text = JSON.stringify(digest.discord, null, 2) + "\n";
+        } else {
+          text = digest.markdown.endsWith("\n") ? digest.markdown : digest.markdown + "\n";
+        }
+        await writeTextOutput(text, parsed, io, "fleet digest");
+        if (parsed.failOn && parsed.failOn !== "none") {
+          const breached =
+            digest.badge === "ALERT" || (parsed.failOn === "watch" && digest.badge === "WATCH");
+          if (breached) {
+            if (!parsed.quiet && parsed.outputFormat !== "json") {
+              io.stderr(`Fleet check failed (--fail-on ${parsed.failOn}).\n`);
+            }
+            return 3;
+          }
+        }
+        return 0;
+      }
+
       const fleet = await client.getFleetHealth();
       const check =
         parsed.failOn && parsed.failOn !== "none" ? evaluateFleetCheck(fleet, parsed.failOn) : undefined;
@@ -1598,6 +1959,68 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         return 3;
       }
       return 0;
+    }
+
+    if (parsed.command === "companion") {
+      // `prepare` runs locally before authentication above; only `attach` reaches here.
+      const flightId = parsed.positional[1];
+      const bagPath = parsed.positional[2];
+      if (!flightId || !bagPath) {
+        io.stderr(
+          "Usage: fa companion attach <flight_id> <bag.mcap|bag.db3|log.jsonl> [--topics a,b] [--json]\n"
+        );
+        return 2;
+      }
+      const prepared = await prepareCompanionForUpload(bagPath, {
+        selectedTopics: parsed.topics,
+      });
+      try {
+        if (!parsed.quiet && parsed.outputFormat !== "json") {
+          io.stderr(`${prepared.summaryText}\nAttaching ${prepared.uploadFilename} to ${flightId}...\n`);
+        }
+        const attached = await client.attachCompanion(flightId, prepared.uploadPath, prepared.uploadFilename);
+        const webUrl = `${appUrl}/flights/${flightId}`;
+        if (parsed.outputFormat === "json") {
+          await writeTextOutput(
+            JSON.stringify(
+              {
+                flight_id: flightId,
+                companion: attached,
+                prepared: {
+                  kind: prepared.kind,
+                  original_size_bytes: prepared.originalSizeBytes,
+                  upload_size_bytes: prepared.uploadSizeBytes,
+                  summary: prepared.summaryText,
+                  kept_topics: prepared.stripStats?.keptTopics ?? [],
+                },
+                url: webUrl,
+              },
+              null,
+              2
+            ) + "\n",
+            parsed,
+            io,
+            "companion attach"
+          );
+        } else {
+          const syncConf =
+            attached.sync && typeof attached.sync.sync_confidence === "string"
+              ? attached.sync.sync_confidence
+              : undefined;
+          const keptNames = prepared.stripStats?.keptTopics.map((t) => t.topic) ?? [];
+          const lines = [
+            `Attached companion log to ${flightId} (${prepared.uploadFilename}).`,
+            ...(syncConf ? [`Sync confidence: ${syncConf}`] : []),
+            ...(keptNames.length > 0 ? [`Kept topics: ${keptNames.join(", ")}`] : []),
+            `Web: ${webUrl}`,
+          ];
+          await writeTextOutput(lines.join("\n") + "\n", parsed, io, "companion attach");
+        }
+        if (parsed.open) openFn(webUrl);
+        return 0;
+      } finally {
+        await prepared.cleanup();
+      }
     }
 
     if (parsed.command === "feedback") {

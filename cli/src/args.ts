@@ -4,7 +4,9 @@
 
 import {
   parseAspectFilter,
+  parseFailIf,
   parseFailOnSeverity,
+  parseIgnorePatterns,
   parseMinSeverity,
   parseSectionFilter,
   parseSeverityFilter,
@@ -60,6 +62,11 @@ export interface ParsedCliArgs {
   title?: string;
   comment?: string;
   failOn?: string;
+  failIf?: string;
+  ignore: string[];
+  failOnNotEvaluated: boolean;
+  evalOut?: string;
+  compareWith?: string;
   outDir?: string;
   intervalS?: number;
   once: boolean;
@@ -74,6 +81,13 @@ export interface ParsedCliArgs {
   sections?: Set<string>;
   filterOptions: ReportFilterOptions;
   bag?: string;
+  companion?: string;
+  inspect: boolean;
+  topics?: string[];
+  minLevel?: "all" | "watch" | "alert";
+  webhook?: string;
+  webhookSecret?: string;
+  notifyOn?: "always" | "watch" | "alert";
 }
 
 const VALID_RAW_FORMATS = new Set<RawFormat>([
@@ -157,6 +171,10 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   let title: string | undefined;
   let comment: string | undefined;
   let failOn: string | undefined;
+  let failIf: string | undefined;
+  const ignore: string[] = [];
+  let evalOut: string | undefined;
+  let compareWith: string | undefined;
   let outDir: string | undefined;
   let intervalS: number | undefined;
   let once = false;
@@ -171,6 +189,13 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   let sections: Set<string> | undefined;
 
   let bag: string | undefined;
+  let companion: string | undefined;
+  let inspect = false;
+  let topics: string[] | undefined;
+  let minLevel: "all" | "watch" | "alert" | undefined;
+  let webhook: string | undefined;
+  let webhookSecret: string | undefined;
+  let notifyOn: "always" | "watch" | "alert" | undefined;
 
   const filterOptions: ReportFilterOptions = {};
 
@@ -222,6 +247,48 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       if (norm !== "watch" && norm !== "alert") parseFailOnSeverity(v);
       failOn = norm;
     },
+    "--fail-if": (v) => {
+      parseFailIf(v);
+      failIf = v;
+    },
+    "--ignore": (v) => {
+      ignore.push(...parseIgnorePatterns(v));
+    },
+    "--eval-out": (v) => {
+      evalOut = v;
+    },
+    "--compare-with": (v) => {
+      compareWith = v.trim();
+    },
+    "--companion": (v) => {
+      companion = v;
+      bag = v;
+    },
+    "--topics": (v) => {
+      if (v.trim()) {
+        topics = v.split(",").map((s) => s.trim()).filter(Boolean);
+      }
+    },
+    "--min-level": (v) => {
+      const norm = v.trim().toLowerCase();
+      if (norm !== "all" && norm !== "watch" && norm !== "alert") {
+        throw new Error(`Invalid --min-level '${v}'. Valid values: all, watch, alert.`);
+      }
+      minLevel = norm;
+    },
+    "--webhook": (v) => {
+      webhook = v.trim();
+    },
+    "--webhook-secret": (v) => {
+      webhookSecret = v;
+    },
+    "--notify-on": (v) => {
+      const norm = v.trim().toLowerCase();
+      if (norm !== "always" && norm !== "watch" && norm !== "alert") {
+        throw new Error(`Invalid --notify-on '${v}'. Valid values: always, watch, alert.`);
+      }
+      notifyOn = norm;
+    },
     "--out-dir": (v) => { outDir = v; },
     "--interval": (v) => {
       const n = Number(v);
@@ -268,7 +335,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       if (mapped === "json") json = true;
       if (mapped === "markdown") markdown = true;
     },
-    "--bag": (v) => { bag = v; },
+    "--bag": (v) => { bag = v; companion = v; },
     "--level": (v) => {
       const norm = v.trim().toLowerCase();
       if (norm !== "debug" && norm !== "info" && norm !== "warning" && norm !== "error") {
@@ -341,6 +408,10 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       noFlags = true;
     } else if (arg === "--include-calibration") {
       includeCalibration = true;
+    } else if (arg === "--fail-on-not-evaluated") {
+      failOnNotEvaluated = true;
+    } else if (arg === "--inspect") {
+      inspect = true;
     } else if (arg === "--fields" && (i + 1 >= argv.length || argv[i + 1].startsWith("-"))) {
       // Allow `fa topics <id> --fields` as a boolean flag, while `--fields a,b` passes a value.
       showFields = true;
@@ -417,6 +488,11 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     title,
     comment,
     failOn,
+    failIf,
+    ignore,
+    failOnNotEvaluated,
+    evalOut,
+    compareWith,
     outDir,
     intervalS,
     once,
@@ -431,6 +507,13 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     sections,
     filterOptions,
     bag,
+    companion,
+    inspect,
+    topics,
+    minLevel,
+    webhook,
+    webhookSecret,
+    notifyOn,
   };
 }
 
@@ -477,7 +560,8 @@ Telemetry & Diagnostics:
   tuning <flight_id>        Get PID & notch filter tuning advisor recommendations
   vehicles                  List vehicles auto-grouped by hardware ID
   vehicle <vehicle_id>      Inspect vehicle details, --health, or --trends
-  fleet                     Fleet health and alerts (--fail-on watch|alert for nightly checks)
+  fleet                     Fleet health, drift digests (--format slack|discord), and webhooks
+  companion                 Strip bulk sensor channels from .mcap/.db3 locally or attach companion logs
   feedback <flt> <id> <v>   Rate a finding (correct, false_positive, wrong_time, ...)
 
 Utilities:
@@ -531,7 +615,11 @@ Report Filtering & Formatting Options:
   --md, --markdown          Format output as GitHub-flavored Markdown
   --json                    Emit JSON (filtered when severity/aspect/limit flags are used)
   -o, --out <file>          Write output to a file
-  --fail-on <level>         Exit with code 3 if any finding >= critical|high|medium|low (or none)`;
+  --fail-on <level>         Exit with code 3 if any finding >= critical|high|medium|low (or none)
+  --fail-if <rules>         Count rules, e.g. 'critical>=1, high>=3'
+  --ignore <globs>          Comma-separated finding IDs/titles (* globs supported)
+  --fail-on-not-evaluated   Exit 3 when coverage.not_logged or incomplete is non-empty
+  --eval-out <file.json>    Write machine-readable gate evaluation JSON (verdict, counts, reasons)`;
 
 const COMMAND_HELP: Record<string, string> = {
   demo: `Usage: fa demo [report options]
@@ -615,6 +703,8 @@ If you are not signed in, your browser opens to sign in first.
 
 Upload Options:
   -r, --recursive           With a folder, also include .ulg files in subfolders
+  --companion <bag>         Optional .mcap, .db3, or .jsonl companion log (bulk sensors stripped locally)
+  --compare-with <id|latest> Compare this flight against a baseline flight ID or 'latest'
   --label <name>            Set display label on uploaded flight(s)
   --filename <name>         Optional filename hint when importing from a URL
   --no-wait                 Print flight ID(s) immediately without waiting for analysis
@@ -737,20 +827,38 @@ List vehicles automatically grouped by flight controller hardware ID.`,
 
 Inspect a vehicle's flight list, health baselines (--health), or component trends (--trends).`,
 
-  fleet: `Usage: fa fleet [--fail-on watch|alert] [--md | --json] [-o <file>]
+  fleet: `Usage: fa fleet [options]
 
 Show fleet-wide vehicle health, open alerts, and peer outliers.
 
 Options:
   --fail-on <level>         Exit 3 when any vehicle or alert is at or above this level:
                             watch (includes alert) or alert. For nightly CI checks.
+  --format <fmt>            Output format: human, markdown, ci, slack, discord, json
+  --min-level <lvl>         Filter digest alerts: all, watch, alert
+  --webhook <https_url>     Deliver drift digest to a Slack/Discord/HTTPS webhook
+  --webhook-secret <sec>    Optional HMAC secret for X-FlightAssistant-Signature
+  --notify-on <lvl>         Only deliver webhook when: always, watch, alert (default: watch)
   --md                      Markdown (for a GitHub issue or job summary)
   --json                    Emit JSON
   -o, --out <file>          Write output to a file
 
 Examples:
   fa fleet
-  fa fleet --fail-on alert --md -o fleet.md`,
+  fa fleet --fail-on alert --md -o fleet.md
+  fa fleet --format slack --webhook "$SLACK_WEBHOOK_URL" --notify-on watch`,
+
+  companion: `Usage:
+  fa companion prepare <bag.mcap|bag.db3|log.jsonl> [--inspect] [-o slim.mcap] [--topics a,b] [--json]
+  fa companion attach <flight_id> <bag.mcap|bag.db3|log.jsonl> [--topics a,b] [--json]
+
+Strip camera images, point clouds, and bulk sensors locally from companion bags
+without uploading raw bags or installing heavy dependencies.
+
+Examples:
+  fa companion prepare flight.mcap --inspect
+  fa companion prepare flight.mcap -o slim_companion.mcap
+  fa companion attach <flight_id> flight.mcap`,
 
   watch: `Usage: fa watch <folder> [options]
 

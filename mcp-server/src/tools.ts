@@ -1137,10 +1137,10 @@ export function createFlightIntelligenceMcpServer(options: CreateServerOptions):
 
   server.tool(
     "get_boundary_verdict",
-    "Get the autonomy/PX4 first-divergence verdict (origin, confidence, first_divergence_t_s, evidence, not_evaluated) from a cloud flight_id or local CLI extract directory.",
+    "Get the autonomy/PX4 first-divergence verdict (origin, confidence, first_divergence_t_s, evidence, not_evaluated) from a cloud flight_id or local boundary artifacts directory.",
     {
       flight_id: z.string().min(1).optional().describe("Cloud Flight ID (must be in 'ready' status)."),
-      local_dir: z.string().min(1).optional().describe("Local CLI extract directory containing boundary_report.json (stdio mode only)."),
+      local_dir: z.string().min(1).optional().describe("Local boundary artifacts directory containing boundary_report.json (stdio mode only)."),
     },
     READ_ONLY_ANNOTATIONS,
     async ({ flight_id, local_dir }) => {
@@ -1173,10 +1173,10 @@ export function createFlightIntelligenceMcpServer(options: CreateServerOptions):
 
   server.tool(
     "get_boundary_findings",
-    "Get autonomy/PX4 boundary findings (offboard_setpoint_health, setpoint_tracking, vio_ekf_interface) from a flight_id or local CLI extract directory.",
+    "Get autonomy/PX4 boundary findings (offboard_setpoint_health, setpoint_tracking, vio_ekf_interface) from a flight_id or local boundary artifacts directory.",
     {
       flight_id: z.string().min(1).optional().describe("Cloud Flight ID (must be in 'ready' status)."),
-      local_dir: z.string().min(1).optional().describe("Local CLI extract directory containing boundary_report.json (stdio mode only)."),
+      local_dir: z.string().min(1).optional().describe("Local boundary artifacts directory containing boundary_report.json (stdio mode only)."),
       analyzer: z.enum(["offboard_setpoint_health", "setpoint_tracking", "vio_ekf_interface"]).optional(),
       min_severity: z.enum(["critical", "high", "medium", "low", "info"]).optional(),
     },
@@ -1214,7 +1214,7 @@ export function createFlightIntelligenceMcpServer(options: CreateServerOptions):
     "Get the companion telemetry extraction manifest (topics, message types, roles, skipped bulk topics, pairing metadata).",
     {
       flight_id: z.string().min(1).optional().describe("Cloud Flight ID (must be in 'ready' status)."),
-      local_dir: z.string().min(1).optional().describe("Local CLI extract directory containing companion_manifest.json (stdio mode only)."),
+      local_dir: z.string().min(1).optional().describe("Local boundary artifacts directory containing companion_manifest.json (stdio mode only)."),
     },
     READ_ONLY_ANNOTATIONS,
     async ({ flight_id, local_dir }) => {
@@ -1239,7 +1239,7 @@ export function createFlightIntelligenceMcpServer(options: CreateServerOptions):
     "Get the companion-to-PX4 clock synchronization result (method, offset_us, uncertainty_ms, matched, drift_ppm, source_protocol).",
     {
       flight_id: z.string().min(1).optional().describe("Cloud Flight ID (must be in 'ready' status)."),
-      local_dir: z.string().min(1).optional().describe("Local CLI extract directory containing sync_status.json (stdio mode only)."),
+      local_dir: z.string().min(1).optional().describe("Local boundary artifacts directory containing sync_status.json (stdio mode only)."),
     },
     READ_ONLY_ANNOTATIONS,
     async ({ flight_id, local_dir }) => {

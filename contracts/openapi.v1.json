@@ -1,6 +1,119 @@
 {
   "components": {
     "schemas": {
+      "AccountLimits": {
+        "properties": {
+          "daily_flights": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC daily API flight quota for this plan (null = unlimited).",
+            "title": "Daily Flights"
+          },
+          "heavy_rate_limit_per_minute": {
+            "title": "Heavy Rate Limit Per Minute",
+            "type": "integer"
+          },
+          "max_ulog_bytes": {
+            "title": "Max Ulog Bytes",
+            "type": "integer"
+          },
+          "monthly_flights": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC monthly API flight quota for this plan/key (null = unlimited).",
+            "title": "Monthly Flights"
+          },
+          "rate_limit_per_minute": {
+            "title": "Rate Limit Per Minute",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rate_limit_per_minute",
+          "heavy_rate_limit_per_minute",
+          "max_ulog_bytes"
+        ],
+        "title": "AccountLimits",
+        "type": "object"
+      },
+      "AccountStatus": {
+        "properties": {
+          "fleet_health_enabled": {
+            "title": "Fleet Health Enabled",
+            "type": "boolean"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/AccountLimits"
+          },
+          "plan": {
+            "enum": [
+              "free",
+              "team",
+              "enterprise"
+            ],
+            "title": "Plan",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AccountUsage"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "plan",
+          "fleet_health_enabled",
+          "limits",
+          "usage"
+        ],
+        "title": "AccountStatus",
+        "type": "object"
+      },
+      "AccountUsage": {
+        "properties": {
+          "flights_this_month": {
+            "title": "Flights This Month",
+            "type": "integer"
+          },
+          "flights_today": {
+            "title": "Flights Today",
+            "type": "integer"
+          },
+          "resets_daily_at": {
+            "format": "date-time",
+            "title": "Resets Daily At",
+            "type": "string"
+          },
+          "resets_monthly_at": {
+            "format": "date-time",
+            "title": "Resets Monthly At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "flights_today",
+          "flights_this_month",
+          "resets_daily_at",
+          "resets_monthly_at"
+        ],
+        "title": "AccountUsage",
+        "type": "object"
+      },
       "AssignVehicleRequest": {
         "properties": {
           "vehicle_id": {
@@ -1569,6 +1682,205 @@
         "title": "FindingPrecisionReport",
         "type": "object"
       },
+      "FleetDigestResponse": {
+        "properties": {
+          "alerts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "badge": {
+            "enum": [
+              "HEALTHY",
+              "WATCH",
+              "ALERT"
+            ],
+            "title": "Badge",
+            "type": "string"
+          },
+          "battery_packs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Battery Packs",
+            "type": "array"
+          },
+          "dashboard_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Url"
+          },
+          "discord": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discord"
+          },
+          "event": {
+            "const": "fleet.digest",
+            "default": "fleet.digest",
+            "title": "Event",
+            "type": "string"
+          },
+          "markdown": {
+            "title": "Markdown",
+            "type": "string"
+          },
+          "peer_outliers": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Peer Outliers",
+            "type": "array"
+          },
+          "slack": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slack"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          },
+          "vehicles_needing_attention": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Vehicles Needing Attention",
+            "type": "array"
+          }
+        },
+        "required": [
+          "badge",
+          "markdown"
+        ],
+        "title": "FleetDigestResponse",
+        "type": "object"
+      },
+      "FleetDigestWebhookRequest": {
+        "properties": {
+          "format": {
+            "default": "slack",
+            "enum": [
+              "json",
+              "markdown",
+              "ci",
+              "slack",
+              "discord"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "min_level": {
+            "default": "watch",
+            "enum": [
+              "all",
+              "watch",
+              "alert"
+            ],
+            "title": "Min Level",
+            "type": "string"
+          },
+          "notify_on": {
+            "default": "watch",
+            "enum": [
+              "always",
+              "watch",
+              "alert"
+            ],
+            "title": "Notify On",
+            "type": "string"
+          },
+          "webhook_secret": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional HMAC-SHA256 secret for X-FlightAssistant-Signature.",
+            "title": "Webhook Secret"
+          },
+          "webhook_url": {
+            "description": "HTTPS webhook URL (e.g. Slack/Discord incoming webhook).",
+            "minLength": 1,
+            "title": "Webhook Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "webhook_url"
+        ],
+        "title": "FleetDigestWebhookRequest",
+        "type": "object"
+      },
+      "FleetDigestWebhookResponse": {
+        "properties": {
+          "badge": {
+            "enum": [
+              "HEALTHY",
+              "WATCH",
+              "ALERT"
+            ],
+            "title": "Badge",
+            "type": "string"
+          },
+          "delivered": {
+            "title": "Delivered",
+            "type": "boolean"
+          },
+          "matched_alerts": {
+            "title": "Matched Alerts",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent",
+          "delivered",
+          "badge",
+          "matched_alerts",
+          "reason"
+        ],
+        "title": "FleetDigestWebhookResponse",
+        "type": "object"
+      },
       "FleetOverview": {
         "properties": {
           "alerts": {
@@ -2100,6 +2412,17 @@
           "summary": {
             "$ref": "#/components/schemas/ReportSummary"
           },
+          "synthesis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlightSynthesis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cross-subsystem timeline, correlated clusters, causal chains, and diagnostic hypotheses."
+          },
           "verdict": {
             "enum": [
               "pass",
@@ -2326,6 +2649,81 @@
           "root_cause"
         ],
         "title": "FlightResolutionRequest",
+        "type": "object"
+      },
+      "FlightSynthesis": {
+        "properties": {
+          "blind_spots": {
+            "additionalProperties": true,
+            "title": "Blind Spots",
+            "type": "object"
+          },
+          "causal_chains": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Causal Chains",
+            "type": "array"
+          },
+          "correlated_clusters": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Correlated Clusters",
+            "type": "array"
+          },
+          "epistemic_summary": {
+            "additionalProperties": true,
+            "title": "Epistemic Summary",
+            "type": "object"
+          },
+          "hypotheses": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Hypotheses",
+            "type": "array"
+          },
+          "incident_timeline": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Incident Timeline",
+            "type": "array"
+          },
+          "log_start_timestamp_us": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Start Timestamp Us"
+          },
+          "progression_chains": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Progression Chains",
+            "type": "array"
+          },
+          "progression_clusters": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Progression Clusters",
+            "type": "array"
+          }
+        },
+        "title": "FlightSynthesis",
         "type": "object"
       },
       "FlightVehicleContext": {
@@ -3744,6 +4142,69 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/account": {
+      "get": {
+        "operationId": "get_account_status_account_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Get current plan, limits, and monthly API flight usage"
+      }
+    },
     "/fleet": {
       "get": {
         "description": "Every vehicle judged against its own flight history, the open alerts across the fleet, vehicles that differ from others of the same airframe, and battery packs that report a serial number. Flights without stored metrics are computed a few at a time; `summary.pending_metrics` says how many remain.",
@@ -3806,6 +4267,196 @@
           }
         ],
         "summary": "Health of all your vehicles"
+      }
+    },
+    "/fleet/digest": {
+      "get": {
+        "operationId": "fleet_digest_fleet_digest_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "markdown",
+              "enum": [
+                "json",
+                "markdown",
+                "ci",
+                "slack",
+                "discord"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_level",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "watch",
+                "alert"
+              ],
+              "title": "Min Level",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetDigestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Formatted fleet drift digest for Slack, Discord, CI, or Markdown"
+      }
+    },
+    "/fleet/digest/send": {
+      "post": {
+        "operationId": "send_fleet_digest_fleet_digest_send_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FleetDigestWebhookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetDigestWebhookResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Evaluate fleet drift and deliver a digest webhook (Slack/Discord/JSON)"
       }
     },
     "/flights": {
