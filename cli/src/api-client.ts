@@ -1,6 +1,6 @@
 /**
  * Typed HTTP client for the FlightAssistant Public API (/v1).
- * Matches schemas in LLM-Tools/The_agent_api/v1/models.py.
+ * Matches the schemas in the public OpenAPI spec (contracts/openapi.v1.json).
  */
 
 import { createReadStream } from "node:fs";

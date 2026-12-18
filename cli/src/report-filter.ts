@@ -1,6 +1,6 @@
 /**
  * Severity ranking, sorting, aspect/section filtering, and CI fail-on evaluation
- * aligned with LLM-GUI/app/lib/flight-display.ts and LLM-Tools/expert_analysis.py.
+ * aligned with the FlightAssistant web app so CLI and UI rank findings identically.
  */
 
 import type { BoundaryFinding, Finding, FlightReport } from "./api-client.js";

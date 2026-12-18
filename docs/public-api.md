@@ -10,7 +10,7 @@ analysis results directly.
 ## Authentication
 
 Create a key in the web app: **Settings → API keys → Create key**. The key
-(`fi_...`) is shown once; only its SHA-256 hash is stored (`public.api_keys`).
+(`fi_...`) is shown once; only its SHA-256 hash is stored.
 Send it as a bearer token:
 
 ```bash
