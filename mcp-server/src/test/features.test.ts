@@ -69,13 +69,6 @@ describe("MCP tools for shares, vehicles and finding feedback (#56, #58, #59)", 
     }
   }
 
-  it("share_flight_report creates a link with the requested expiry", async () => {
-    const { body } = await call("share_flight_report", { flight_id: "flt-1", expires_in_days: 7 });
-    assert.equal(body.url, "https://app.example/r/tok");
-    const sent = requests.find((r) => r.path === "/v1/flights/flt-1/shares");
-    assert.deepEqual(sent?.body, { expires_in_days: 7 });
-  });
-
   it("fleet health tools read health and log maintenance", async () => {
     assert.equal((await call("fleet_health", {})).body.summary.vehicles, 1);
     const compact = await call("vehicle_health", { vehicle_id: "veh-1" });

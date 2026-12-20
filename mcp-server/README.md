@@ -74,7 +74,7 @@ what it needs. The ones people mention most:
 | `plot` | Render a PNG of a built-in view or any logged fields. |
 | `fleet_health` / `vehicle_health` | Each vehicle compared with its own flight history: drifting motors, aging packs, vibration, with plain-language alerts. |
 | `log_maintenance` | Record work done on a vehicle so its baselines restart. |
-| `rename_flight` / `delete_flight` | Rename a flight label or permanently delete a flight from your account. |
+| `rename_flight` | Rename a flight label. |
 
 ### Claude Code plugin
 

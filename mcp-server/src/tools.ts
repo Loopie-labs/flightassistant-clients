@@ -278,30 +278,6 @@ export function createFlightIntelligenceMcpServer(options: CreateServerOptions):
     }
   );
 
-  // share_flight_report (#58)
-  server.tool(
-    "share_flight_report",
-    "Create an unlisted public link to a flight's report (verdict, findings, failure timeline, coverage, altitude/battery/vibration). The page never includes GPS or location data. Only create one when the user asks to share the report.",
-    {
-      flight_id: z.string().min(1).describe("Flight ID (must be 'ready')."),
-      expires_in_days: z
-        .number()
-        .int()
-        .min(1)
-        .max(365)
-        .optional()
-        .describe("Days until the link stops working (default 30)."),
-    },
-    { ...WRITE_ANNOTATIONS, openWorldHint: true },
-    async ({ flight_id, expires_in_days }) => {
-      try {
-        return { content: [jsonText(await client.createShare(flight_id, expires_in_days))] };
-      } catch (err) {
-        return formatError(err);
-      }
-    }
-  );
-
   // list_vehicles / get_vehicle (#59)
   server.tool(
     "list_vehicles",
@@ -478,24 +454,6 @@ export function createFlightIntelligenceMcpServer(options: CreateServerOptions):
       try {
         const flight = await client.updateFlightLabel(flight_id, label);
         return { content: [jsonText(flight)] };
-      } catch (err) {
-        return formatError(err);
-      }
-    }
-  );
-
-  // 5c. delete_flight
-  server.tool(
-    "delete_flight",
-    "Permanently delete a flight and its processed telemetry from your FlightAssistant account.",
-    {
-      flight_id: z.string().min(1).describe("Flight ID to permanently delete."),
-    },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-    async ({ flight_id }) => {
-      try {
-        const result = await client.deleteFlight(flight_id);
-        return { content: [jsonText(result)] };
       } catch (err) {
         return formatError(err);
       }

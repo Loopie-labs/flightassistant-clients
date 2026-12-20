@@ -1,6 +1,6 @@
 {
   "name": "@flightassistant/mcp",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "MCP server that lets Claude, Cursor, and Codex diagnose PX4 .ulg flight logs with evidence-backed findings.",
   "type": "module",
   "main": "./dist/index.js",

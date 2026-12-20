@@ -295,13 +295,6 @@ export class FlightIntelligenceClient {
 
   // --- #58 public report links, #59 vehicles, #56 finding feedback ---
 
-  async createShare(flightId: string, expiresInDays?: number | null): Promise<Record<string, unknown>> {
-    return this.requestJson(`/flights/${encodeURIComponent(flightId)}/shares`, {
-      method: "POST",
-      body: JSON.stringify(expiresInDays === undefined ? {} : { expires_in_days: expiresInDays }),
-    });
-  }
-
   async listVehicles(): Promise<Record<string, unknown>> {
     return this.requestJson(`/vehicles`, { method: "GET" });
   }
@@ -356,13 +349,6 @@ export class FlightIntelligenceClient {
       method: "PATCH",
       body: JSON.stringify({ label }),
     });
-  }
-
-  async deleteFlight(flightId: string): Promise<{ deleted: boolean; id: string }> {
-    return this.requestJson<{ deleted: boolean; id: string }>(
-      `/flights/${encodeURIComponent(flightId)}`,
-      { method: "DELETE" }
-    );
   }
 
   async createFlightFromUrl(url: string, filename?: string): Promise<Flight> {
