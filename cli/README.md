@@ -58,7 +58,7 @@ Complex logs can emit dozens of medium/low findings alongside critical failures.
 | `--min-severity <level>` | `--min-severity medium` | Show everything at or above `critical \| high \| medium \| low \| info`. |
 | `--aspect <list>` | `--aspect estimator,vibration` | Match finding `aspect`, `id` prefix, or boundary `analyzer` (e.g. `offboard`, `crash`, `vio`). |
 | `--section <list>` | `--section summary,findings,actions` | Render only selected sections (`summary,findings,boundary,actions,coverage,observations,limitations`). |
-| `--summary`, `--compact` | `fa report <id> --summary` | Executive view: verdict, score, severity counts, boundary verdict, top 3 findings, coverage gaps. |
+| `--summary`, `--compact` | `fa report <id> --summary` | Executive view: verdict, severity counts, boundary verdict, top 3 findings, coverage gaps. |
 | `--full`, `--verbose` | `fa report <id> --full` | Uncapped findings with IDs, confidence, evidence, info observations, rosout context, and limitations. |
 | `--all` / `--limit <n>` | `--limit 5` | Override the default 10-finding cap in human output (`--limit` also caps `--json`). |
 | `--observations` | `--observations` | Include info-level observations. |

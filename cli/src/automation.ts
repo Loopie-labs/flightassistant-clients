@@ -153,11 +153,9 @@ export function evaluateFleetCheck(fleet: FleetOverview, threshold: string): Fle
 function fleetVehicleRows(fleet: FleetOverview): string[][] {
   return (fleet.vehicles ?? []).map((v) => {
     const health = (v.health as Json | undefined) ?? {};
-    const score = health.score;
     return [
       str(v.name ?? v.id, "vehicle"),
       str(health.status ?? v.status, "no_data").toUpperCase(),
-      score === null || score === undefined ? "-" : String(score),
       str(v.alert_count ?? (Array.isArray(v.alerts) ? v.alerts.length : 0), "0"),
       str((v.usage as Json | undefined)?.flights ?? "-"),
     ];
@@ -192,7 +190,7 @@ export function formatFleetHuman(fleet: FleetOverview, styler: Styler, check?: F
   }
   const rows = fleetVehicleRows(fleet);
   if (rows.length > 0) {
-    lines.push("", formatTable(["VEHICLE", "STATUS", "SCORE", "ALERTS", "FLIGHTS"], rows, styler).trimEnd());
+    lines.push("", formatTable(["VEHICLE", "STATUS", "ALERTS", "FLIGHTS"], rows, styler).trimEnd());
   }
   if ((fleet.alerts ?? []).length > 0) {
     lines.push("", styler.bold(`Open alerts (${fleet.alerts.length}):`));
@@ -224,7 +222,7 @@ export function formatFleetMarkdown(fleet: FleetOverview, check?: FleetCheckResu
   }
   const rows = fleetVehicleRows(fleet);
   if (rows.length > 0) {
-    out.push("| Vehicle | Status | Score | Alerts | Flights |", "| --- | --- | --- | --- | --- |");
+    out.push("| Vehicle | Status | Alerts | Flights |", "| --- | --- | --- | --- |");
     for (const r of rows) out.push(`| ${r.map((c) => mdCell(c)).join(" | ")} |`);
     out.push("");
   }

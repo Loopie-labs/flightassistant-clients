@@ -189,7 +189,6 @@ export interface FlightReport {
   generated_at: string;
   analyzer_version?: string | null;
   verdict: "pass" | "no_actionable_issues" | "finding" | "inconclusive";
-  score?: number | null;
   summary: ReportSummary;
   findings: Finding[];
   observations: Finding[];
@@ -323,7 +322,6 @@ export interface VehicleHealth {
   vehicle_id: string;
   engine_version: number;
   status: "no_data" | "learning" | "ok" | "watch" | "alert";
-  score?: number | null;
   classification?: string | null;
   alerts: Array<Record<string, unknown>>;
   insights: Array<Record<string, unknown>>;
@@ -392,6 +390,7 @@ export interface AccountStatus {
     rate_limit_per_minute: number;
     heavy_rate_limit_per_minute: number;
     max_ulog_bytes: number;
+    raw_ulog_retention_days?: number | null;
   };
   usage: {
     flights_today: number;

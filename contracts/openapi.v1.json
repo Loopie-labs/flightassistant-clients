@@ -38,6 +38,18 @@
           "rate_limit_per_minute": {
             "title": "Rate Limit Per Minute",
             "type": "integer"
+          },
+          "raw_ulog_retention_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Days raw .ulg objects are retained in R2 before automatic purge (null = disabled).",
+            "title": "Raw Ulog Retention Days"
           }
         },
         "required": [
@@ -160,6 +172,207 @@
         "title": "BitmaskDecodeInput",
         "type": "object"
       },
+      "BoundaryCausalEdge": {
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "string"
+          },
+          "delta_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta S"
+          },
+          "from_id": {
+            "title": "From Id",
+            "type": "string"
+          },
+          "relation": {
+            "title": "Relation",
+            "type": "string"
+          },
+          "to_id": {
+            "title": "To Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_id",
+          "to_id",
+          "relation",
+          "confidence"
+        ],
+        "title": "BoundaryCausalEdge",
+        "type": "object"
+      },
+      "BoundaryCausalGraph": {
+        "properties": {
+          "domains_involved": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Domains Involved",
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/BoundaryCausalEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "first_divergence_t_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Divergence T S"
+          },
+          "max_propagation_span_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Propagation Span S"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/BoundaryCausalNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "propagation_depth": {
+            "default": 0,
+            "title": "Propagation Depth",
+            "type": "integer"
+          },
+          "root_node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Node Id"
+          },
+          "schema_version": {
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          }
+        },
+        "title": "BoundaryCausalGraph",
+        "type": "object"
+      },
+      "BoundaryCausalNode": {
+        "properties": {
+          "analyzer": {
+            "default": "",
+            "title": "Analyzer",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_root_cause": {
+            "default": false,
+            "title": "Is Root Cause",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "node_key": {
+            "title": "Node Key",
+            "type": "string"
+          },
+          "node_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Name"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "t_end_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T End S"
+          },
+          "t_start_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T Start S"
+          }
+        },
+        "required": [
+          "id",
+          "node_key",
+          "kind",
+          "domain",
+          "severity",
+          "summary"
+        ],
+        "title": "BoundaryCausalNode",
+        "type": "object"
+      },
       "BoundaryFinding": {
         "properties": {
           "analyzer": {
@@ -256,6 +469,16 @@
             "additionalProperties": true,
             "title": "Analyzers",
             "type": "object"
+          },
+          "causal_graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundaryCausalGraph"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "companion": {
             "anyOf": [
@@ -401,6 +624,18 @@
       },
       "CompanionInfo": {
         "properties": {
+          "attached": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when usable companion telemetry was extracted and attached.",
+            "title": "Attached"
+          },
           "manifest": {
             "anyOf": [
               {
@@ -413,6 +648,30 @@
             ],
             "title": "Manifest"
           },
+          "pairing_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "paired, unpaired, partial, or disabled.",
+            "title": "Pairing Status"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "attached, none, empty, truncated, not_evaluated, or skipped_too_large.",
+            "title": "Status"
+          },
           "sync": {
             "anyOf": [
               {
@@ -422,6 +681,21 @@
                 "type": "null"
               }
             ]
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Degradation or coverage warnings when a companion artifact could not be evaluated.",
+            "title": "Warnings"
           }
         },
         "title": "CompanionInfo",
@@ -646,6 +920,26 @@
           "subplot_count": {
             "title": "Subplot Count",
             "type": "integer"
+          },
+          "timebase_a": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timebase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timebase_b": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timebase"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "title": "Title",
@@ -898,6 +1192,109 @@
         "title": "CompositeSubplotSpec",
         "type": "object"
       },
+      "ContextFlags": {
+        "additionalProperties": true,
+        "description": "Shared flight-context flags for gating/ranking findings.\n\nEvery flag is True/False only when a signal proves it, else None\n(unknown \u2014 never a pass).",
+        "properties": {
+          "airborne_ever": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Airborne Ever"
+          },
+          "armed_ever": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Armed Ever"
+          },
+          "bench_or_ground_only": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bench Or Ground Only"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "is_sitl": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Sitl"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "mag_configured": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mag Configured"
+          },
+          "mag_present": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mag Present"
+          },
+          "mag_topic_logged": {
+            "default": false,
+            "title": "Mag Topic Logged",
+            "type": "boolean"
+          },
+          "timebase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timebase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ContextFlags",
+        "type": "object"
+      },
       "Coverage": {
         "properties": {
           "complete": {
@@ -971,6 +1368,20 @@
             "description": "Name of the .ulg file. Required without `url`.",
             "title": "Filename"
           },
+          "manifest": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional companion-uploader manifest JSON (vehicle_id, pairing_status, metadata, artifacts).",
+            "title": "Manifest"
+          },
           "notify_on": {
             "default": "always",
             "description": "Threshold controlling when the webhook fires.",
@@ -981,6 +1392,19 @@
             ],
             "title": "Notify On",
             "type": "string"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional lowercase 64-char SHA-256 hex digest of the .ulg file for idempotent deduplication.",
+            "title": "Sha256"
           },
           "size": {
             "anyOf": [
@@ -1682,6 +2106,29 @@
         "title": "FindingPrecisionReport",
         "type": "object"
       },
+      "FindingsRanking": {
+        "additionalProperties": true,
+        "description": "Findings are unranked: severity is a per-check label (#99).",
+        "properties": {
+          "label": {
+            "default": "unranked",
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "ranked": {
+            "default": false,
+            "title": "Ranked",
+            "type": "boolean"
+          }
+        },
+        "title": "FindingsRanking",
+        "type": "object"
+      },
       "FleetDigestResponse": {
         "properties": {
           "alerts": {
@@ -2215,6 +2662,19 @@
             "description": "Log metadata (PX4 version, hardware, ...) once the flight is ready.",
             "title": "Metadata"
           },
+          "raw_purged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Timestamp when the raw .ulg was purged from R2 after the retention window (derived reports remain).",
+            "title": "Raw Purged At"
+          },
           "session_id": {
             "anyOf": [
               {
@@ -2358,6 +2818,17 @@
               }
             ]
           },
+          "context_flags": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextFlags"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shared context (armed/airborne, mag present, SITL vs real, bench vs flight) for ranking findings."
+          },
           "coverage": {
             "$ref": "#/components/schemas/Coverage"
           },
@@ -2367,6 +2838,17 @@
             },
             "title": "Findings",
             "type": "array"
+          },
+          "findings_ranking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindingsRanking"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Findings are unranked; severity is a per-check label, not a consequence ranking."
           },
           "flight_id": {
             "title": "Flight Id",
@@ -2398,17 +2880,6 @@
             "title": "Recommended Actions",
             "type": "array"
           },
-          "score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Score"
-          },
           "summary": {
             "$ref": "#/components/schemas/ReportSummary"
           },
@@ -2422,6 +2893,17 @@
               }
             ],
             "description": "Cross-subsystem timeline, correlated clusters, causal chains, and diagnostic hypotheses."
+          },
+          "timebase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timebase"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Canonical t_rel_s origin (t0_us, convention, source) for timestamps in this report."
           },
           "verdict": {
             "enum": [
@@ -2721,6 +3203,16 @@
             },
             "title": "Progression Clusters",
             "type": "array"
+          },
+          "timebase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timebase"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "FlightSynthesis",
@@ -3182,6 +3674,17 @@
             ],
             "title": "Drift Ppm"
           },
+          "high_drift_warning": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Drift Warning"
+          },
           "matched": {
             "anyOf": [
               {
@@ -3298,6 +3801,17 @@
             "title": "Rows",
             "type": "array"
           },
+          "timebase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timebase"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Canonical t_rel_s origin (t0_us, convention, source) for the t_rel_s column in topic views."
+          },
           "truncated": {
             "title": "Truncated",
             "type": "boolean"
@@ -3313,6 +3827,41 @@
           "execution_ms"
         ],
         "title": "TelemetryQueryResponse",
+        "type": "object"
+      },
+      "Timebase": {
+        "additionalProperties": true,
+        "description": "Canonical t_rel_s origin: seconds since t0_us, with honest source.\n\n`source` distinguishes a metadata log-start t0 from fallbacks (topic\nfirst sample, first event/finding) so cross-tool time arithmetic can\ncheck t0_us before assuming two t_rel_s values share an origin.",
+        "properties": {
+          "convention": {
+            "default": "seconds since log start (ulog start_timestamp)",
+            "title": "Convention",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "t0_us": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T0 Us"
+          }
+        },
+        "title": "Timebase",
         "type": "object"
       },
       "TopicData": {
@@ -3451,6 +4000,117 @@
           "fields"
         ],
         "title": "TopicSummary",
+        "type": "object"
+      },
+      "TuneVerificationResponse": {
+        "properties": {
+          "flight_id": {
+            "title": "Flight Id",
+            "type": "string"
+          },
+          "high_band_noise_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Band Noise Delta"
+          },
+          "outcome_summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome Summary"
+          },
+          "per_axis_deltas": {
+            "additionalProperties": true,
+            "title": "Per Axis Deltas",
+            "type": "object"
+          },
+          "previous_flight_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Flight Id"
+          },
+          "previous_flight_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Flight Label"
+          },
+          "recommendation_match": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Match"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "params_only",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tuning_parameter_changes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Tuning Parameter Changes",
+            "type": "array"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "improved",
+                  "regressed",
+                  "mixed",
+                  "unchanged",
+                  "inconclusive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          }
+        },
+        "required": [
+          "flight_id",
+          "status"
+        ],
+        "title": "TuneVerificationResponse",
         "type": "object"
       },
       "UpdateFlightRequest": {
@@ -3913,6 +4573,19 @@
             "title": "Alerts",
             "type": "array"
           },
+          "baseline_summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Summary of vehicle baselines, peer-cohort priors, and condition normalization.",
+            "title": "Baseline Summary"
+          },
           "battery_pack": {
             "anyOf": [
               {
@@ -4010,18 +4683,6 @@
             "title": "Pending Flight Ids",
             "type": "array"
           },
-          "score": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "100 minus 25 per alert and 8 per watch; null while learning.",
-            "title": "Score"
-          },
           "status": {
             "description": "`learning` until a metric has enough flights for a baseline; `watch` and `alert` follow the worst metric.",
             "enum": [
@@ -4043,6 +4704,14 @@
           "vehicle_id": {
             "title": "Vehicle Id",
             "type": "string"
+          },
+          "wear_projections": {
+            "description": "Predictive time-to-limit wear projections sorted soonest-first.",
+            "items": {
+              "$ref": "#/components/schemas/WearProjection"
+            },
+            "title": "Wear Projections",
+            "type": "array"
           }
         },
         "required": [
@@ -4124,6 +4793,119 @@
           "pending_flight_ids"
         ],
         "title": "VehicleTrends",
+        "type": "object"
+      },
+      "WearProjection": {
+        "properties": {
+          "action": {
+            "default": "",
+            "title": "Action",
+            "type": "string"
+          },
+          "baseline_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Value"
+          },
+          "confidence": {
+            "enum": [
+              "high",
+              "medium"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "current_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Value"
+          },
+          "estimated_air_hours_remaining": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Air Hours Remaining"
+          },
+          "flights_remaining": {
+            "title": "Flights Remaining",
+            "type": "integer"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "limit_source": {
+            "enum": [
+              "absolute",
+              "relative_baseline"
+            ],
+            "title": "Limit Source",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "p_value": {
+            "title": "P Value",
+            "type": "number"
+          },
+          "slope_per_flight": {
+            "title": "Slope Per Flight",
+            "type": "number"
+          },
+          "target_level": {
+            "enum": [
+              "watch",
+              "alert"
+            ],
+            "title": "Target Level",
+            "type": "string"
+          },
+          "target_limit": {
+            "title": "Target Limit",
+            "type": "number"
+          },
+          "unit": {
+            "default": "",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "label",
+          "group",
+          "target_level",
+          "target_limit",
+          "limit_source",
+          "slope_per_flight",
+          "p_value",
+          "flights_remaining",
+          "confidence"
+        ],
+        "title": "WearProjection",
         "type": "object"
       }
     },
@@ -4558,8 +5340,18 @@
             "multipart/form-data": {
               "schema": {
                 "properties": {
+                  "companion": {
+                    "format": "binary",
+                    "type": "string"
+                  },
                   "file": {
                     "format": "binary",
+                    "type": "string"
+                  },
+                  "manifest": {
+                    "type": "string"
+                  },
+                  "sha256": {
                     "type": "string"
                   }
                 },
@@ -4810,6 +5602,16 @@
               }
             },
             "description": "The flight is not ready (still processing or failed)."
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
           },
           "422": {
             "content": {
@@ -5270,6 +6072,16 @@
             },
             "description": "The flight is not ready (still processing or failed)."
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5374,6 +6186,16 @@
               }
             },
             "description": "The flight is not ready (still processing or failed)."
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
           },
           "422": {
             "content": {
@@ -5748,6 +6570,16 @@
             },
             "description": "The flight is not ready (still processing or failed)."
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5852,6 +6684,16 @@
               }
             },
             "description": "The flight is not ready (still processing or failed)."
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
           },
           "422": {
             "content": {
@@ -5958,6 +6800,16 @@
             },
             "description": "The flight is not ready (still processing or failed)."
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6062,6 +6914,16 @@
               }
             },
             "description": "The flight is not ready (still processing or failed)."
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
           },
           "422": {
             "content": {
@@ -6380,6 +7242,16 @@
             },
             "description": "The flight is not ready (still processing or failed)."
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6474,6 +7346,16 @@
               }
             },
             "description": "The flight is not ready (still processing or failed)."
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
           },
           "422": {
             "content": {
@@ -6920,6 +7802,16 @@
             },
             "description": "The flight is not ready (still processing or failed)."
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7119,6 +8011,16 @@
             },
             "description": "The flight is not ready (still processing or failed)."
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7289,6 +8191,16 @@
             },
             "description": "The flight is not ready (still processing or failed)."
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The raw .ulg log expired after the retention window; derived reports remain available."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7316,6 +8228,91 @@
           }
         ],
         "summary": "Get a topic's data"
+      }
+    },
+    "/flights/{flight_id}/tuning-verification": {
+      "get": {
+        "description": "Compares this flight against the vehicle's immediately preceding flight when tuning or filter parameters changed, scoring outcomes and matching advisor recommendations.",
+        "operationId": "flight_tuning_verification_flights__flight_id__tuning_verification_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flight_id",
+            "required": true,
+            "schema": {
+              "title": "Flight Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TuneVerificationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Counterfactual tuning verification against the previous flight"
       }
     },
     "/flights/{flight_id}/vehicle": {

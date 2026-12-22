@@ -1,6 +1,7 @@
 export * from "./ansi.js";
 export * from "./api-client.js";
 export * from "./args.js";
+export * from "./baselines.js";
 export * from "./cli.js";
 export * from "./companion.js";
 export * from "./completions.js";

@@ -112,7 +112,7 @@ _flightassistant_complete() {
   case "\${cmd}" in
     analyze|upload)
       if [[ "\${cur}" == -* ]]; then
-        COMPREPLY=( $(compgen -W "${REPORT_FLAGS.join(" ")} --fail-if --ignore --fail-on-not-evaluated --eval-out --companion --compare-with --label --filename --no-wait --timeout --open --share --expires --quiet --recursive" -- "\${cur}") )
+        COMPREPLY=( $(compgen -W "${REPORT_FLAGS.join(" ")} --fail-if --ignore --waivers-file --fail-on-not-evaluated --eval-out --companion --compare-with --baseline-file --promote-baseline --label --filename --no-wait --timeout --open --share --expires --quiet --recursive" -- "\${cur}") )
       else
         COMPREPLY=( $(compgen -f -X '!*.ulg' -- "\${cur}") $(compgen -d -- "\${cur}") )
       fi

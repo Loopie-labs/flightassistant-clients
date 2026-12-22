@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0
+
+### New
+- **Expiring waivers:** `--ignore "<glob>;expires=YYYY-MM-DD;issue=#12"` and `--waivers-file <path>`. Expired waivers stop applying and are reported.
+- **Pinned baselines:** `--compare-with tag:<name>`, `--baseline-file <path>` and `--promote-baseline <name>`, which pins the flight when the gate passes.
+
+### Removed
+- The 0-100 flight score and vehicle health score. Use the verdict, vehicle status and finding counts.
+
 ## 1.3.0
 
 ### New

@@ -66,6 +66,13 @@ import {
   type BatchSummaryRow,
 } from "./forensics.js";
 import { countBySeverity, evaluateFailOn, evaluateGate, filterReport, parseFailOnSeverity, severityRank, type GateEvaluation } from "./report-filter.js";
+import {
+  DEFAULT_BASELINE_FILE,
+  loadWaiversFile,
+  promoteBaselineEntry,
+  readBaselineRegistry,
+  resolveBaselineTag,
+} from "./baselines.js";
 import { inspectMcapFile, prepareCompanionForUpload, type PreparedCompanionUpload } from "./companion.js";
 import {
   formatFindingsOnly,
@@ -272,21 +279,34 @@ function hasGateRules(parsed: ParsedCliArgs): boolean {
     parsed.failOn ||
       parsed.failIf ||
       parsed.ignore.length > 0 ||
+      parsed.waiversFile ||
       parsed.failOnNotEvaluated ||
       parsed.evalOut
   );
 }
 
-function evaluateReportGate(report: FlightReport, parsed: ParsedCliArgs, io: CliIo): GateEvaluation {
+async function resolveIgnoreWaivers(parsed: ParsedCliArgs): Promise<string[]> {
+  if (!parsed.waiversFile) return parsed.ignore;
+  const fromFile = await loadWaiversFile(parsed.waiversFile);
+  return [...parsed.ignore, ...fromFile];
+}
+
+async function evaluateReportGate(report: FlightReport, parsed: ParsedCliArgs, io: CliIo): Promise<GateEvaluation> {
+  const ignore = await resolveIgnoreWaivers(parsed);
   const evalResult = evaluateGate(report, {
     failOn: parsed.failOn,
     failIf: parsed.failIf,
-    ignore: parsed.ignore,
+    ignore,
     failOnNotEvaluated: parsed.failOnNotEvaluated,
   });
-  if (evalResult.failed && !parsed.quiet && parsed.outputFormat !== "json") {
-    for (const reason of evalResult.failure_reasons) {
-      io.stderr(`Fail gate triggered (${reason}).\n`);
+  if (!parsed.quiet && parsed.outputFormat !== "json") {
+    for (const warn of evalResult.waiver_warnings) {
+      io.stderr(`Warning: ${warn}\n`);
+    }
+    if (evalResult.failed) {
+      for (const reason of evalResult.failure_reasons) {
+        io.stderr(`Fail gate triggered (${reason}).\n`);
+      }
     }
   }
   return evalResult;
@@ -296,6 +316,9 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
   const counts = { total: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 };
   const reasons: string[] = [];
   const ignored: GateEvaluation["ignored_findings"] = [];
+  const waiverWarnings = new Set<string>();
+  const expiredWaivers: GateEvaluation["expired_waivers"] = [];
+  const expiredKeys = new Set<string>();
   const notEval = new Set<string>();
   const annotations: GateEvaluation["annotations"] = [];
   for (const ev of evals) {
@@ -307,6 +330,13 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
     counts.info += ev.finding_counts.info;
     reasons.push(...ev.failure_reasons);
     ignored.push(...ev.ignored_findings);
+    for (const w of ev.waiver_warnings) waiverWarnings.add(w);
+    for (const ew of ev.expired_waivers) {
+      if (!expiredKeys.has(ew.raw)) {
+        expiredKeys.add(ew.raw);
+        expiredWaivers.push(ew);
+      }
+    }
     for (const gap of ev.not_evaluated) notEval.add(gap);
     annotations.push(...ev.annotations);
   }
@@ -317,6 +347,8 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
     failure_reasons: reasons,
     finding_counts: counts,
     ignored_findings: ignored,
+    waiver_warnings: Array.from(waiverWarnings),
+    expired_waivers: expiredWaivers,
     not_evaluated: Array.from(notEval),
     annotations,
   };
@@ -335,9 +367,26 @@ async function resolveBaselineComparison(
   flightId: string,
   includeCalibration: boolean,
   io: CliIo,
-  quiet: boolean
+  quiet: boolean,
+  baselineFile: string = DEFAULT_BASELINE_FILE
 ): Promise<Record<string, unknown> | undefined> {
   let baselineId = baselineSpec.trim();
+  if (baselineId.toLowerCase().startsWith("tag:")) {
+    const tag = baselineId.slice(4).trim();
+    const registry = await readBaselineRegistry(baselineFile);
+    const pinned = resolveBaselineTag(registry, tag);
+    if (pinned) {
+      if (!quiet) {
+        io.stderr(`Comparing against pinned baseline '${tag}' (${pinned.flight_id}).\n`);
+      }
+      baselineId = pinned.flight_id;
+    } else {
+      if (!quiet) {
+        io.stderr(`Pinned baseline tag '${tag}' not found in ${baselineFile}; falling back to 'latest'.\n`);
+      }
+      baselineId = "latest";
+    }
+  }
   if (baselineId.toLowerCase() === "latest") {
     const recent = await client.listFlights(25);
     const prev = recent.flights.find((f) => f.id !== flightId && f.status === "ready");
@@ -1045,12 +1094,34 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
               readyFlight.id,
               parsed.includeCalibration,
               io,
-              parsed.quiet || parsed.outputFormat === "json"
+              parsed.quiet || parsed.outputFormat === "json",
+              parsed.baselineFile || DEFAULT_BASELINE_FILE
             );
           }
 
-          const evaluation = evaluateReportGate(report, parsed, io);
+          const evaluation = await evaluateReportGate(report, parsed, io);
           await writeEvalJsonIfRequested(evaluation, parsed);
+
+          if (parsed.promoteBaseline) {
+            const baselinePath = parsed.baselineFile || DEFAULT_BASELINE_FILE;
+            if (!evaluation.failed) {
+              const parts = parsed.promoteBaseline.split("/");
+              await promoteBaselineEntry(baselinePath, {
+                flight_id: readyFlight.id,
+                tag: parsed.promoteBaseline,
+                branch: io.env.GITHUB_REF_NAME || parts[0] || undefined,
+                airframe: report.summary?.airframe ?? parts[1] ?? undefined,
+                commit_sha: io.env.GITHUB_SHA || undefined,
+                verdict: report.verdict,
+                promoted_at: new Date().toISOString(),
+              });
+              if (!parsed.quiet && parsed.outputFormat !== "json") {
+                io.stderr(`Promoted baseline '${parsed.promoteBaseline}' -> ${readyFlight.id} (${baselinePath}).\n`);
+              }
+            } else if (!parsed.quiet && parsed.outputFormat !== "json") {
+              io.stderr(`Skipped promoting baseline '${parsed.promoteBaseline}' because CI gate failed.\n`);
+            }
+          }
 
           const rendered = renderReportOutput(report, parsed, {
             color: useColor,
@@ -1140,7 +1211,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             share = await client.createShare(readyFlight.id, parsed.expiresDays);
           }
 
-          const evalResult = evaluateReportGate(report, parsed, io);
+          const evalResult = await evaluateReportGate(report, parsed, io);
           batchEvals.push(evalResult);
 
           if (parsed.outputFormat === "json") {
@@ -1318,7 +1389,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
       const report = await client.getFlightReport(flightId);
       const webUrl = `${appUrl}/flights/${flightId}`;
-      const evaluation = evaluateReportGate(report, parsed, io);
+      const evaluation = await evaluateReportGate(report, parsed, io);
       await writeEvalJsonIfRequested(evaluation, parsed);
       const rendered = renderReportOutput(report, parsed, {
         color: useColor,
@@ -1803,7 +1874,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           return 0;
         }
         io.stdout(`Vehicle: ${vh.vehicle_id}\n`);
-        io.stdout(`Status:  ${vh.status.toUpperCase()}${vh.score != null ? ` (score ${vh.score}/100)` : ""}\n`);
+        io.stdout(`Status:  ${vh.status.toUpperCase()}\n`);
         if (vh.alerts.length > 0) {
           io.stdout(`Alerts (${vh.alerts.length}):\n`);
           for (const a of vh.alerts) {
