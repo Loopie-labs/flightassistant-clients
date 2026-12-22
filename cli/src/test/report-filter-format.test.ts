@@ -11,6 +11,7 @@ import {
   parseAspectFilter,
   parseFailIf,
   parseIgnorePatterns,
+  parseIgnoreWaivers,
   parseMinSeverity,
   parseSectionFilter,
   parseSeverityFilter,
@@ -88,7 +89,6 @@ function makeLargeReport(): FlightReport {
     flight_id: "flt-large-1",
     generated_at: "2026-12-08T00:00:00Z",
     verdict: "finding",
-    score: 35,
     summary: {
       headline: "Expert analysis found 15 supported findings across 5 subsystems.",
       duration_s: 96.0,
@@ -394,5 +394,60 @@ describe("report formatting modes", () => {
     assert.equal(ev3.failed, true);
     assert.deepEqual(ev3.not_evaluated, ["battery_status"]);
     assert.ok(ev3.failure_reasons[0].includes("battery_status"));
+  });
+
+  it("supports expiring --ignore waivers with linked issues and warnings", () => {
+    const now = new Date("2026-12-18T12:00:00Z");
+    const parsed = parseIgnoreWaivers(
+      [
+        "vib.*;expires=2026-12-01;issue=#42;reason=bench-rig",
+        "ekf.innov@expires=2026-12-25@issue=#99",
+        "control.*@expires=2027-06-01",
+      ],
+      now
+    );
+    assert.equal(parsed[0].expired, true);
+    assert.equal(parsed[0].issue, "#42");
+    assert.equal(parsed[0].reason, "bench-rig");
+    assert.equal(parsed[1].expired, false);
+    assert.equal(parsed[1].days_until_expiry, 7);
+    assert.equal(parsed[2].expired, false);
+    assert.throws(() => parseIgnoreWaivers(["vib.*;expires=2026-02-30"], now), /Invalid calendar date/);
+
+    const report: FlightReport = {
+      ...makeLargeReport(),
+      flight_id: "flt-waiver",
+      verdict: "finding",
+      boundary: undefined,
+      findings: [
+        { id: "vib.z_excess", severity: "high", title: "Elevated Z vibration", t_start_s: 12.0, detail: "" },
+        { id: "ekf.innov", severity: "medium", title: "Velocity innovation spike", t_start_s: 20.5, detail: "" },
+      ],
+    };
+
+    const ev = evaluateGate(report, {
+      failIf: "high>=1",
+      ignore: [
+        "vib.*;expires=2026-12-01;issue=#42;reason=bench-rig",
+        "ekf.innov;expires=2026-12-25;issue=#99",
+      ],
+      now,
+    });
+    // Expired waiver does NOT suppress vib.z_excess -> gate fails!
+    assert.equal(ev.failed, true);
+    assert.equal(ev.finding_counts.high, 1);
+    assert.equal(ev.expired_waivers.length, 1);
+    assert.equal(ev.expired_waivers[0].pattern, "vib.*");
+    // Expiring-soon waiver DOES suppress ekf.innov, with warning
+    assert.equal(ev.finding_counts.medium, 0);
+    assert.equal(ev.ignored_findings.length, 1);
+    assert.equal(ev.ignored_findings[0].waiver?.issue, "#99");
+    assert.equal(ev.waiver_warnings.length, 2);
+    assert.ok(ev.waiver_warnings[0].includes("expired on 2026-12-01"));
+    assert.ok(ev.waiver_warnings[1].includes("expires in 7 days"));
+
+    const md = formatMarkdownReport(report, { evaluation: ev });
+    assert.ok(md.includes("⚠️ Waiver 'vib.*' expired on 2026-12-01 (#42)"));
+    assert.ok(md.includes("expires 2026-12-25, issue #99"));
   });
 });

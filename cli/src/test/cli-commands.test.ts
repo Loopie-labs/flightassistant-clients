@@ -200,7 +200,6 @@ describe("CLI end-to-end commands", () => {
           flight_id: id,
           generated_at: "2026-12-08T01:00:05Z",
           verdict: "finding",
-          score: 45,
           summary: { headline: "IMU fault followed by failsafe", duration_s: 54.2, vehicle_type: "Multicopter", airframe: "X500" },
           findings: [
             { id: "crash.log_ended_armed_airborne", title: "Log ended armed", severity: "critical", aspect: "crash", t_start_s: 54.0, detail: "Still airborne." },
@@ -314,7 +313,7 @@ describe("CLI end-to-end commands", () => {
       }
 
       if (req.method === "GET" && url.pathname === "/v1/vehicles/veh-1/health") {
-        send(200, { vehicle_id: "veh-1", engine_version: 1, status: "watch", score: 78, alerts: [{ status: "watch", metric: "vibration", message: "Vibration trending up" }], insights: [], conditions: [], usage: {}, events: [], metrics: {}, groups: {}, flights: [], pending_flight_ids: [] });
+        send(200, { vehicle_id: "veh-1", engine_version: 1, status: "watch", alerts: [{ status: "watch", metric: "vibration", message: "Vibration trending up" }], insights: [], conditions: [], usage: {}, events: [], metrics: {}, groups: {}, flights: [], pending_flight_ids: [] });
         return;
       }
 

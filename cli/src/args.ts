@@ -64,9 +64,12 @@ export interface ParsedCliArgs {
   failOn?: string;
   failIf?: string;
   ignore: string[];
+  waiversFile?: string;
   failOnNotEvaluated: boolean;
   evalOut?: string;
   compareWith?: string;
+  baselineFile?: string;
+  promoteBaseline?: string;
   outDir?: string;
   intervalS?: number;
   once: boolean;
@@ -173,8 +176,11 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   let failOn: string | undefined;
   let failIf: string | undefined;
   const ignore: string[] = [];
+  let waiversFile: string | undefined;
   let evalOut: string | undefined;
   let compareWith: string | undefined;
+  let baselineFile: string | undefined;
+  let promoteBaseline: string | undefined;
   let outDir: string | undefined;
   let intervalS: number | undefined;
   let once = false;
@@ -254,11 +260,20 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     "--ignore": (v) => {
       ignore.push(...parseIgnorePatterns(v));
     },
+    "--waivers-file": (v) => {
+      waiversFile = v.trim();
+    },
     "--eval-out": (v) => {
       evalOut = v;
     },
     "--compare-with": (v) => {
       compareWith = v.trim();
+    },
+    "--baseline-file": (v) => {
+      baselineFile = v.trim();
+    },
+    "--promote-baseline": (v) => {
+      promoteBaseline = v.trim();
     },
     "--companion": (v) => {
       companion = v;
@@ -490,9 +505,12 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     failOn,
     failIf,
     ignore,
+    waiversFile,
     failOnNotEvaluated,
     evalOut,
     compareWith,
+    baselineFile,
+    promoteBaseline,
     outDir,
     intervalS,
     once,
@@ -617,7 +635,8 @@ Report Filtering & Formatting Options:
   -o, --out <file>          Write output to a file
   --fail-on <level>         Exit with code 3 if any finding >= critical|high|medium|low (or none)
   --fail-if <rules>         Count rules, e.g. 'critical>=1, high>=3'
-  --ignore <globs>          Comma-separated finding IDs/titles (* globs supported)
+  --ignore <globs>          Comma-separated finding IDs/titles (* globs, optional ;expires=YYYY-MM-DD;issue=#id)
+  --waivers-file <path>     JSON file of ignore waivers (string[] or { pattern, expires?, issue?, reason? }[])
   --fail-on-not-evaluated   Exit 3 when coverage.not_logged or incomplete is non-empty
   --eval-out <file.json>    Write machine-readable gate evaluation JSON (verdict, counts, reasons)`;
 
@@ -704,7 +723,9 @@ If you are not signed in, your browser opens to sign in first.
 Upload Options:
   -r, --recursive           With a folder, also include .ulg files in subfolders
   --companion <bag>         Optional .mcap, .db3, or .jsonl companion log (bulk sensors stripped locally)
-  --compare-with <id|latest> Compare this flight against a baseline flight ID or 'latest'
+  --compare-with <id|latest|tag:k> Compare this flight against a baseline flight ID, 'latest', or pinned tag
+  --baseline-file <path>    Path to pinned baselines JSON (default: .flightassistant/baselines.json)
+  --promote-baseline <tag>  On passing CI gate, pin this flight ID under <tag> in --baseline-file
   --label <name>            Set display label on uploaded flight(s)
   --filename <name>         Optional filename hint when importing from a URL
   --no-wait                 Print flight ID(s) immediately without waiting for analysis

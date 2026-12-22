@@ -17,8 +17,8 @@ const FLEET = {
   engine_version: 1,
   summary: { vehicles: 2, by_status: { ok: 1, watch: 1 }, flights: 12, air_hours: 3.5, open_alerts: 0, open_watches: 1, pending_metrics: 0 },
   vehicles: [
-    { id: "veh-1", name: "Quad Alpha", health: { status: "watch", score: 71 }, alert_count: 1, usage: { flights: 8 } },
-    { id: "veh-2", name: "Quad Bravo", health: { status: "ok", score: 96 }, alert_count: 0, usage: { flights: 4 } },
+    { id: "veh-1", name: "Quad Alpha", health: { status: "watch" }, alert_count: 1, usage: { flights: 8 } },
+    { id: "veh-2", name: "Quad Bravo", health: { status: "ok" }, alert_count: 0, usage: { flights: 4 } },
   ],
   alerts: [
     { vehicle_name: "Quad Alpha", level: "watch", message: "Vibration rose 40% over the last 3 flights", action: "Check mounts and props." },
@@ -249,7 +249,7 @@ describe("automation commands: params --search, plots --out-dir, fleet --fail-on
     const md = await run(["fleet", "--fail-on", "watch", "--md"]);
     assert.equal(md.code, 3);
     assert.ok(md.out.startsWith("## FlightAssistant fleet check"));
-    assert.ok(md.out.includes("| Quad Alpha | WATCH | 71 | 1 | 8 |"));
+    assert.ok(md.out.includes("| Quad Alpha | WATCH | 1 | 8 |"));
 
     assert.equal((await run(["fleet", "--fail-on", "high"])).code, 2);
     assert.equal((await run(["analyze", "x.ulg", "--fail-on", "watch"])).code, 2);

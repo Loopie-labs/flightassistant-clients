@@ -1,6 +1,6 @@
 {
   "name": "@flightassistant/cli",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Developer CLI for FlightAssistant — upload PX4 .ulg logs, inspect severity-filtered flight reports, run CI gates, and debug telemetry from your terminal.",
   "type": "module",
   "main": "./dist/index.js",

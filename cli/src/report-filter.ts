@@ -346,6 +346,16 @@ export interface FailIfRule {
   raw: string;
 }
 
+export interface IgnoreWaiver {
+  pattern: string;
+  expires?: string;
+  issue?: string;
+  reason?: string;
+  raw: string;
+  expired: boolean;
+  days_until_expiry?: number;
+}
+
 export interface GateEvaluation {
   verdict: "pass" | "fail";
   failed: boolean;
@@ -357,7 +367,15 @@ export interface GateEvaluation {
     severity: string;
     t_start_s?: number | null;
     source: "report" | "boundary";
+    waiver?: {
+      pattern: string;
+      expires?: string;
+      issue?: string;
+      reason?: string;
+    };
   }>;
+  waiver_warnings: string[];
+  expired_waivers: IgnoreWaiver[];
   not_evaluated: string[];
   annotations: Array<{
     level: "error" | "warning";
@@ -366,6 +384,73 @@ export interface GateEvaluation {
     t_start_s?: number | null;
     message: string;
   }>;
+}
+
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const EXPIRING_SOON_DAYS = 14;
+
+function utcDayNumber(date: Date): number {
+  return Math.floor(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / 86_400_000);
+}
+
+function parseIsoDateStrict(raw: string): Date {
+  const m = raw.trim().match(ISO_DATE_RE);
+  if (!m) {
+    throw new Error(`Invalid waiver expiry date '${raw}'. Expected YYYY-MM-DD.`);
+  }
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+    throw new Error(`Invalid calendar date '${raw}' in waiver expiry.`);
+  }
+  return d;
+}
+
+export function parseIgnoreWaivers(rawPatterns: readonly string[], now: Date = new Date()): IgnoreWaiver[] {
+  const todayNum = utcDayNumber(now);
+  const out: IgnoreWaiver[] = [];
+  for (const rawEntry of rawPatterns) {
+    const raw = rawEntry.trim();
+    if (!raw) continue;
+    const parts = raw.split(/[;@]/).map((s) => s.trim()).filter(Boolean);
+    const pattern = parts[0];
+    if (!pattern) continue;
+    let expires: string | undefined;
+    let issue: string | undefined;
+    let reason: string | undefined;
+    for (const meta of parts.slice(1)) {
+      const eq = meta.indexOf("=");
+      if (eq === -1) {
+        if (ISO_DATE_RE.test(meta)) {
+          expires = meta;
+        } else {
+          issue = meta;
+        }
+        continue;
+      }
+      const key = meta.slice(0, eq).trim().toLowerCase();
+      const val = meta.slice(eq + 1).trim();
+      if (!val) continue;
+      if (key === "expires" || key === "until" || key === "expiry") {
+        expires = val;
+      } else if (key === "issue" || key === "ref" || key === "ticket") {
+        issue = val;
+      } else if (key === "reason" || key === "note") {
+        reason = val;
+      }
+    }
+    let expired = false;
+    let daysUntil: number | undefined;
+    if (expires) {
+      const expDate = parseIsoDateStrict(expires);
+      daysUntil = utcDayNumber(expDate) - todayNum;
+      expired = daysUntil < 0;
+    }
+    out.push({ pattern, expires, issue, reason, raw, expired, days_until_expiry: daysUntil });
+  }
+  return out;
 }
 
 export function parseIgnorePatterns(raw: string): string[] {
@@ -380,16 +465,21 @@ function globToRegExp(pattern: string): RegExp {
   return new RegExp(`^${escaped}$`, "i");
 }
 
+function matchesSinglePattern(item: { id?: string | null; title?: string | null }, pattern: string): boolean {
+  const re = globToRegExp(pattern);
+  const id = (item.id ?? "").trim();
+  const title = (item.title ?? "").trim();
+  return (id.length > 0 && re.test(id)) || (title.length > 0 && re.test(title));
+}
+
 export function matchesIgnorePattern(
   item: { id?: string | null; title?: string | null },
   patterns: readonly string[]
 ): boolean {
   if (patterns.length === 0) return false;
-  const id = (item.id ?? "").trim();
-  const title = (item.title ?? "").trim();
   return patterns.some((pat) => {
-    const re = globToRegExp(pat);
-    return (id.length > 0 && re.test(id)) || (title.length > 0 && re.test(title));
+    const clean = pat.split(/[;@]/)[0]?.trim() || pat;
+    return matchesSinglePattern(item, clean);
   });
 }
 
@@ -439,9 +529,32 @@ export function evaluateGate(
     failIf?: string;
     ignore?: readonly string[];
     failOnNotEvaluated?: boolean;
+    now?: Date;
   } = {}
 ): GateEvaluation {
-  const ignorePatterns = options.ignore ?? [];
+  const waivers = parseIgnoreWaivers(options.ignore ?? [], options.now);
+  const expired_waivers: IgnoreWaiver[] = [];
+  const waiver_warnings: string[] = [];
+  const activeWaivers: IgnoreWaiver[] = [];
+  const annotations: GateEvaluation["annotations"] = [];
+
+  for (const w of waivers) {
+    const refNote = w.issue ? ` (${w.issue})` : "";
+    if (w.expired) {
+      expired_waivers.push(w);
+      const msg = `Waiver '${w.pattern}' expired on ${w.expires}${refNote} — finding is no longer suppressed`;
+      waiver_warnings.push(msg);
+      annotations.push({ level: "warning", id: w.pattern, severity: "warning", message: msg });
+    } else {
+      activeWaivers.push(w);
+      if (w.days_until_expiry !== undefined && w.days_until_expiry <= EXPIRING_SOON_DAYS) {
+        const msg = `Waiver '${w.pattern}' expires in ${w.days_until_expiry} day${w.days_until_expiry === 1 ? "" : "s"} on ${w.expires}${refNote}`;
+        waiver_warnings.push(msg);
+        annotations.push({ level: "warning", id: w.pattern, severity: "warning", message: msg });
+      }
+    }
+  }
+
   const allItems: Array<{
     id: string;
     title: string;
@@ -468,8 +581,22 @@ export function evaluateGate(
   const activeItems: typeof allItems = [];
   const ignoredItems: GateEvaluation["ignored_findings"] = [];
   for (const item of allItems) {
-    if (matchesIgnorePattern(item, ignorePatterns)) {
-      ignoredItems.push(item);
+    const matchedWaiver = activeWaivers.find((w) => matchesSinglePattern(item, w.pattern));
+    if (matchedWaiver) {
+      const hasMeta = Boolean(matchedWaiver.expires || matchedWaiver.issue || matchedWaiver.reason);
+      ignoredItems.push({
+        ...item,
+        ...(hasMeta
+          ? {
+              waiver: {
+                pattern: matchedWaiver.pattern,
+                ...(matchedWaiver.expires ? { expires: matchedWaiver.expires } : {}),
+                ...(matchedWaiver.issue ? { issue: matchedWaiver.issue } : {}),
+                ...(matchedWaiver.reason ? { reason: matchedWaiver.reason } : {}),
+              },
+            }
+          : {}),
+      });
     } else {
       activeItems.push(item);
     }
@@ -478,7 +605,6 @@ export function evaluateGate(
   const finding_counts = countBySeverity(activeItems);
   const failure_reasons: string[] = [];
   const annotatedKeys = new Set<string>();
-  const annotations: GateEvaluation["annotations"] = [];
 
   const addAnnotation = (
     item: (typeof activeItems)[number],
@@ -535,6 +661,8 @@ export function evaluateGate(
     failure_reasons,
     finding_counts,
     ignored_findings: ignoredItems,
+    waiver_warnings,
+    expired_waivers,
     not_evaluated,
     annotations,
   };

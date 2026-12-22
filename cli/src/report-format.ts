@@ -198,10 +198,9 @@ export function formatHumanReport(report: FlightReport, options: FormatReportOpt
   if (showSection("summary")) {
     const headerName = options.flight?.label || options.flight?.filename || report.flight_id;
     const pill = styleVerdictPill(styler, verdictBadgeInfo(report));
-    const scorePart = report.score != null ? ` (score ${Math.round(report.score)}/100)` : "";
     lines.push(`${styler.bold(`FlightAssistant Report — ${headerName}`)}`);
     lines.push(`Flight ID: ${report.flight_id}`);
-    lines.push(`Verdict:   ${pill}${scorePart}`);
+    lines.push(`Verdict:   ${pill}`);
 
     const vehicleParts: string[] = [];
     if (report.summary?.vehicle_type) vehicleParts.push(report.summary.vehicle_type);
@@ -424,12 +423,15 @@ export function formatHumanReport(report: FlightReport, options: FormatReportOpt
 
   if (options.evaluation) {
     const ev = options.evaluation;
-    const hasGate = ev.failure_reasons.length > 0 || ev.ignored_findings.length > 0;
+    const hasGate = ev.failure_reasons.length > 0 || ev.ignored_findings.length > 0 || (ev.waiver_warnings?.length ?? 0) > 0;
     if (hasGate) {
       lines.push("");
       lines.push(styler.bold(`CI Gate: ${ev.verdict.toUpperCase()}`));
       for (const reason of ev.failure_reasons) {
         lines.push(`  - ${styler.red(reason)}`);
+      }
+      for (const warn of ev.waiver_warnings ?? []) {
+        lines.push(`  - ${styler.yellow(`WARN: ${warn}`)}`);
       }
       if (ev.ignored_findings.length > 0) {
         lines.push(`  Ignored (${ev.ignored_findings.length}): ${ev.ignored_findings.map((i) => i.id).join(", ")}`);
@@ -465,7 +467,7 @@ export function formatMarkdownReport(report: FlightReport, options: FormatReport
     lines.push(`| --- | --- |`);
     lines.push(`| **Flight ID** | \`${report.flight_id}\` |`);
     lines.push(
-      `| **Verdict** | **${badge.label}**${report.score != null ? ` (score ${Math.round(report.score)}/100)` : ""} |`
+      `| **Verdict** | **${badge.label}** |`
     );
     if (vehicleParts) lines.push(`| **Vehicle** | ${vehicleParts} |`);
     if (report.summary?.duration_s != null) {
@@ -616,7 +618,10 @@ export function formatMarkdownReport(report: FlightReport, options: FormatReport
 
   if (options.evaluation) {
     const ev = options.evaluation;
-    const hasGateInfo = ev.failure_reasons.length > 0 || ev.ignored_findings.length > 0;
+    const hasGateInfo =
+      ev.failure_reasons.length > 0 ||
+      ev.ignored_findings.length > 0 ||
+      (ev.waiver_warnings?.length ?? 0) > 0;
     if (hasGateInfo || ev.verdict === "pass") {
       lines.push("");
       lines.push(`## CI Gate — **${ev.verdict.toUpperCase()}**`);
@@ -626,11 +631,19 @@ export function formatMarkdownReport(report: FlightReport, options: FormatReport
       } else {
         lines.push("- ✅ All configured rules passed.");
       }
+      for (const warn of ev.waiver_warnings ?? []) {
+        lines.push(`- ⚠️ ${warn}`);
+      }
       if (ev.ignored_findings.length > 0) {
         lines.push("");
         lines.push(`<details><summary>Ignored findings (${ev.ignored_findings.length})</summary>\n`);
         for (const ig of ev.ignored_findings) {
-          lines.push(`- \`[${ig.severity.toUpperCase()}]\` \`${ig.id}\` — ${ig.title}`);
+          const metaParts: string[] = [];
+          if (ig.waiver?.expires) metaParts.push(`expires ${ig.waiver.expires}`);
+          if (ig.waiver?.issue) metaParts.push(`issue ${ig.waiver.issue}`);
+          if (ig.waiver?.reason) metaParts.push(ig.waiver.reason);
+          const metaSuffix = metaParts.length > 0 ? ` _(${metaParts.join(", ")})_` : "";
+          lines.push(`- \`[${ig.severity.toUpperCase()}]\` \`${ig.id}\` — ${ig.title}${metaSuffix}`);
         }
         lines.push("\n</details>");
       }
