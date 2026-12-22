@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { formatTable, type Styler } from "./ansi.js";
-import type { FleetOverview } from "./api-client.js";
+import type { FleetOverview } from "@flightassistant/client";
 
 type Json = Record<string, unknown>;
 

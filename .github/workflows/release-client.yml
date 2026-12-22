@@ -28,7 +28,6 @@ jobs:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
           cache: "npm"
-          cache-dependency-path: packages/client/package-lock.json
 
       - name: Check version matches tag
         id: meta
@@ -46,8 +45,8 @@ jobs:
 
       - name: Install, test, and preview pack
         run: |
-          npm --prefix packages/client ci
-          npm --prefix packages/client test
+          npm ci
+          npm test -w @flightassistant/client
           npm --prefix packages/client run preview
 
       - name: Publish @flightassistant/client to npm

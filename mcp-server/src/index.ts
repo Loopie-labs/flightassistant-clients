@@ -1,4 +1,2 @@
-export * from "./api-client.js";
-export * from "./ulog.js";
-export * from "./tools.js";
-export * from "./cli.js";
+export { analyzeLocalLog, createBridge, hostedTransport, resolveMcpUrl } from "./bridge.js";
+export { PACKAGE_VERSION } from "./version.js";

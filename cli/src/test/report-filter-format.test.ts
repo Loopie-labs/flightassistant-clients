@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { FlightReport } from "../api-client.js";
+import type { FlightReport } from "@flightassistant/client";
 import { parseCliArgs } from "../args.js";
 import {
   evaluateFailOn,

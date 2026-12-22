@@ -7,7 +7,7 @@
  */
 
 import { formatTable, type Styler } from "./ansi.js";
-import type { FlightReport } from "./api-client.js";
+import type { FlightReport } from "@flightassistant/client";
 import { countBySeverity, severityRank, sortFindingsWorstFirst } from "./report-filter.js";
 import { boundaryFindingText, verdictBadgeInfo } from "./report-format.js";
 

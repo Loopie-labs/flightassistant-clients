@@ -69,16 +69,31 @@ what it needs. The ones people mention most:
 
 | Tool | What it does |
 | --- | --- |
-| `analyze_local_log` | Analyze a `.ulg` on your disk or SD card and return the full report. *(local server only)* |
+| `analyze_local_log` | Analyze a `.ulg` on your disk or SD card and return the full report. *(only with this package)* |
 | `get_flight_report` | Verdict and ranked findings for a flight already on your account. |
 | `plot` | Render a PNG of a built-in view or any logged fields. |
 | `fleet_health` / `vehicle_health` | Each vehicle compared with its own flight history: drifting motors, aging packs, vibration, with plain-language alerts. |
 | `log_maintenance` | Record work done on a vehicle so its baselines restart. |
 | `rename_flight` | Rename a flight label. |
 
+This package connects your editor to the hosted server at `https://mcp.flightassistant.app/mcp`. The tools come from
+there, so you always have the current ones, and this package adds `analyze_local_log`, which needs access to your disk.
+
+### What the tools can change
+
+Most tools only read. These don't, and your agent should use them only when you ask:
+
+| Tool | Effect |
+| --- | --- |
+| `analyze_local_log`, `upload_flight_from_url`, `get_upload_url`, `process_flight` | **Send** a `.ulg` flight log to your FlightAssistant account and start analysis. |
+| `rename_flight`, `log_maintenance`, `rate_finding` | **Change** a flight label, a vehicle's maintenance history and baselines, or your feedback on a finding. |
+| `create_share_link` | **Share** one report: creates an unlisted link that anyone who has it can view, for 30 days unless you choose otherwise. It never shows GPS or location data. You can revoke it in the web app. |
+
+No tool can delete anything.
+
 ### Claude Code plugin
 
-This repository also includes a ready-to-use Claude Code plugin (`.claude-plugin/plugin.json`, `.mcp.json`, and 2 PX4 triage skills: `flight-triage`, `tuning-audit`):
+This repository also includes a ready-to-use Claude Code plugin (`.claude-plugin/plugin.json`, `.mcp.json`, and the `flight-triage`, `tuning-audit` and `cli-workflow` skills):
 
 ```bash
 claude --plugin-dir /path/to/flightassistant-clients
@@ -219,12 +234,12 @@ fa analyze ~/logs/flight_42.ulg --min-severity high
 | `whoami` | Show the saved account and key prefix |
 | `logout` | Remove the saved key from this machine |
 | `serve` | Start the stdio MCP server (default when run with no command) |
-| `http` | Start the Streamable HTTP MCP server (`--port`, `--host`) |
 
 | Option | Description |
 | --- | --- |
 | `--api-key <key>` | Use this key instead of the saved one or the environment |
 | `--api-url <url>` | Override the API base URL |
+| `--mcp-url <url>` | Override the hosted MCP URL |
 | `-v`, `--version` / `-h`, `--help` | Version / help |
 
 ---
@@ -238,6 +253,7 @@ The API key is resolved in this order: `--api-key`, then `FLIGHTASSISTANT_API_KE
 | --- | --- |
 | `FLIGHTASSISTANT_API_KEY` | Personal API key (`fi_…`). Optional after `setup` or `login`. |
 | `FLIGHTASSISTANT_API_URL` | API base URL. Only needed for self-hosted deployments. |
+| `FLIGHTASSISTANT_MCP_URL` | MCP URL. By default `/mcp` on the same host as a self-hosted API. |
 
 ---
 
@@ -246,8 +262,9 @@ The API key is resolved in this order: `--api-key`, then `FLIGHTASSISTANT_API_KE
 **The tools don't show up in my editor.** Restart the editor after `setup`; most clients only read MCP
 config at launch. If your editor wasn't detected, use the [manual setup](#manual-setup) for it.
 
-**Your editor says "failed to connect" or "server exited".** The local server stops at launch when no API
-key is available. Run `npx -y @flightassistant/mcp setup` (or `login`), then restart the editor.
+**Your editor says "failed to connect" or "server exited".** The local server stops at launch when it has no
+valid API key or cannot reach `https://mcp.flightassistant.app`. Run `npx -y @flightassistant/mcp setup`, check your
+connection, then restart the editor.
 
 **"Not authenticated" or 401 errors.** Run `npx -y @flightassistant/mcp whoami`. If no key is saved, or the
 key was revoked, run `setup` again.
@@ -255,7 +272,7 @@ key was revoked, run `setup` again.
 **"Could not be parsed as a PX4 ULog."** Only PX4 `.ulg` files are supported. ArduPilot `.bin` and `.tlog`
 files aren't.
 
-**Processing timed out.** Large logs can take longer. Retry with `--timeout 600`.
+**Processing timed out.** Large logs can take longer. Ask your agent to retry with a longer timeout, up to 600 seconds.
 
 **`npx` errors about the Node version.** Run `node -v`. FlightAssistant needs Node.js 20 or newer.
 
@@ -264,7 +281,7 @@ files aren't.
 ## Security & privacy
 
 - Your API key is stored locally at `~/.flightassistant/config.json` with owner-only permissions (`0600`), and is
-  sent only to the FlightAssistant API. `setup` does not write your key into editor config files.
+  sent only to FlightAssistant. `setup` does not write your key into editor config files.
 - Remote MCP (`https://mcp.flightassistant.app/mcp`) supports **OAuth 2.1 with PKCE** (`/.well-known/oauth-protected-resource`) as well as personal `Authorization: Bearer fi_...` keys.
 - Logs you analyze are uploaded to your FlightAssistant account so reports and plots appear in your
   dashboard. Note that `.ulg` files can contain GPS coordinates (`vehicle_gps_position`) and vehicle metadata,
@@ -275,11 +292,12 @@ files aren't.
 
 ## Release notes
 
-### Unreleased
+### 0.3.0
 
-- New `fleet_health`, `vehicle_health` and `log_maintenance` tools: each vehicle judged against its own
-  flight history (shifts, sustained drift and trends with a projection to the limit), with maintenance
-  and detected tuning/firmware changes restarting the affected baselines.
+- Tools, prompts and instructions now come from the hosted server, so they no longer change only when you update
+  this package. New since 0.2.4: `create_share_link`.
+- **Breaking:** the local server needs to reach `https://mcp.flightassistant.app` when it starts.
+- Fixed: the server stopped at launch when an option such as `--api-key` came before the command.
 
 ### 0.2.0
 
@@ -299,4 +317,4 @@ files aren't.
 
 PX4 is a trademark of the Linux Foundation. FlightAssistant is not affiliated with the PX4 project.
 
-MIT License
+[Apache-2.0](../LICENSE)

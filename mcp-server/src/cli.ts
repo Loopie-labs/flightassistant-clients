@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 /**
- * FlightAssistant MCP Server entrypoint (stdio) plus
- * editor setup and credential management.
+ * Starts the local MCP server, sets up editors and manages the saved API key.
  *
  * Usage:
  *   npx @flightassistant/mcp                   # start stdio MCP server (default)
@@ -15,27 +14,26 @@
 import { realpathSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { ApiError, FlightIntelligenceClient } from "./api-client.js";
 import {
+  ApiError,
   clearCredentials,
+  FlightAssistantClient,
   getCredentialsPath,
   loadCredentials,
   maskApiKey,
-} from "./credentials.js";
-import { runBrowserLogin } from "./login.js";
+  runBrowserLogin,
+} from "@flightassistant/client";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { createBridge, DEFAULT_API_URL, hostedTransport, resolveMcpUrl } from "./bridge.js";
 import { setupEditors } from "./setup.js";
-import { createFlightIntelligenceMcpServer } from "./tools.js";
 import { PACKAGE_VERSION } from "./version.js";
 
-export const DEFAULT_API_URL = "https://api.flightassistant.app/v1";
-export { PACKAGE_VERSION };
+const RETRY_LOGIN = "npx @flightassistant/mcp login";
 
 export interface CliIo {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   env: NodeJS.ProcessEnv;
-  fetchImpl?: typeof fetch;
 }
 
 interface ParsedArgs {
@@ -43,26 +41,17 @@ interface ParsedArgs {
   positional: string[];
   apiKey?: string;
   apiUrl?: string;
+  mcpUrl?: string;
   appUrl?: string;
   help: boolean;
   version: boolean;
 }
 
-const MOVED_TO_CLI_COMMANDS = new Set([
-  "analyze",
-  "upload",
-  "report",
-  "findings",
-  "flights",
-  "ls",
-  "extract",
-  "gate",
-]);
-
 export function parseCliArgs(argv: string[]): ParsedArgs {
   const positional: string[] = [];
   let apiKey: string | undefined;
   let apiUrl: string | undefined;
+  let mcpUrl: string | undefined;
   let appUrl: string | undefined;
   let help = false;
   let version = false;
@@ -70,6 +59,7 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
   const stringFlags: Record<string, (val: string) => void> = {
     "--api-key": (v) => { apiKey = v; },
     "--api-url": (v) => { apiUrl = v; },
+    "--mcp-url": (v) => { mcpUrl = v; },
     "--app-url": (v) => { appUrl = v; },
   };
 
@@ -106,6 +96,7 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
     positional: positional.slice(1),
     apiKey,
     apiUrl,
+    mcpUrl,
     appUrl,
     help,
     version,
@@ -125,6 +116,7 @@ Usage:
 Options:
   --api-key <key>     Personal API key (or set FLIGHTASSISTANT_API_KEY, or run 'login')
   --api-url <url>     API base URL (or set FLIGHTASSISTANT_API_URL, default: ${DEFAULT_API_URL})
+  --mcp-url <url>     Hosted MCP URL (or set FLIGHTASSISTANT_MCP_URL; follows --api-url by default)
   --app-url <url>     Web app URL for browser login (default: https://flightassistant.app)
   -v, --version       Print version
   -h, --help          Show this help
@@ -136,7 +128,7 @@ Looking for the developer CLI (analyze, report, flights)?
 }
 
 function resolveApiKey(parsed: ParsedArgs, env: NodeJS.ProcessEnv): string {
-  const fromFlagOrEnv = parsed.apiKey ?? env.FLIGHTASSISTANT_API_KEY ?? env.FLIGHTINTELLIGENCE_API_KEY ?? "";
+  const fromFlagOrEnv = parsed.apiKey ?? env.FLIGHTASSISTANT_API_KEY ?? "";
   if (fromFlagOrEnv.trim()) {
     return fromFlagOrEnv.trim();
   }
@@ -152,14 +144,6 @@ function resolveApiKey(parsed: ParsedArgs, env: NodeJS.ProcessEnv): string {
 }
 
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
-  const firstPositional = argv.find((a) => !a.startsWith("-"));
-  if (firstPositional && MOVED_TO_CLI_COMMANDS.has(firstPositional)) {
-    io.stderr(
-      `Command '${firstPositional}' moved to @flightassistant/cli. Install with \`npm i -g @flightassistant/cli\` and run \`fa ${firstPositional}\`.\n`
-    );
-    return 2;
-  }
-
   let parsed: ParsedArgs;
   try {
     parsed = parseCliArgs(argv);
@@ -182,7 +166,6 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
   const apiUrl =
     parsed.apiUrl ??
     io.env.FLIGHTASSISTANT_API_URL ??
-    io.env.FLIGHTINTELLIGENCE_API_URL ??
     storedCreds?.apiUrl ??
     DEFAULT_API_URL;
 
@@ -193,6 +176,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         apiUrl: parsed.apiUrl ?? io.env.FLIGHTASSISTANT_API_URL,
         env: io.env,
         stdout: io.stdout,
+        retryCommand: RETRY_LOGIN,
       });
       io.stdout(
         `Authenticated${creds.email ? ` as ${creds.email}` : ""} (${maskApiKey(creds.apiKey)}).\n`
@@ -227,13 +211,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       let apiKey =
         parsed.apiKey ??
         io.env.FLIGHTASSISTANT_API_KEY ??
-        io.env.FLIGHTINTELLIGENCE_API_KEY ??
         storedCreds?.apiKey;
       let storedOnDisk = Boolean(
         storedCreds?.apiKey &&
           !parsed.apiKey &&
-          !io.env.FLIGHTASSISTANT_API_KEY &&
-          !io.env.FLIGHTINTELLIGENCE_API_KEY
+          !io.env.FLIGHTASSISTANT_API_KEY
       );
 
       if (!apiKey) {
@@ -242,6 +224,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           apiUrl: parsed.apiUrl ?? io.env.FLIGHTASSISTANT_API_URL,
           env: io.env,
           stdout: io.stdout,
+          retryCommand: RETRY_LOGIN,
         });
         apiKey = creds.apiKey;
         storedOnDisk = true;
@@ -276,18 +259,21 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
     if (parsed.command === "serve") {
       const apiKey = resolveApiKey(parsed, io.env);
-      const client = new FlightIntelligenceClient({
-        baseUrl: apiUrl,
-        apiKey,
-        fetchImpl: io.fetchImpl,
-      });
-      const server = createFlightIntelligenceMcpServer({
-        client,
-        includeLocalTools: true,
-        version: PACKAGE_VERSION,
-      });
-      const transport = new StdioServerTransport();
-      await server.connect(transport);
+      const mcpUrl = resolveMcpUrl(apiUrl, parsed.mcpUrl ?? io.env.FLIGHTASSISTANT_MCP_URL);
+      const api = new FlightAssistantClient({ baseUrl: apiUrl, apiKey, userAgent: `flightassistant-mcp/${PACKAGE_VERSION}` });
+      let server;
+      try {
+        server = await createBridge({ api, remote: hostedTransport(mcpUrl, apiKey) });
+      } catch (err) {
+        const unauthorized = (err as { code?: unknown }).code === 401;
+        io.stderr(
+          unauthorized
+            ? `${mcpUrl} did not accept the API key. Run \`npx @flightassistant/mcp setup\` again.\n`
+            : `Could not connect to ${mcpUrl}: ${err instanceof Error ? err.message : String(err)}\n`
+        );
+        return 1;
+      }
+      await server.connect(new StdioServerTransport());
       return 0;
     }
 
@@ -323,10 +309,7 @@ if (isDirectExecution()) {
     stderr: (text) => process.stderr.write(text),
     env: process.env,
   }).then((code) => {
-    // Do not exit immediately if running a long-lived server (serve / http) with code 0
-    const cmd = process.argv.slice(2).find((a) => !a.startsWith("-")) ?? "serve";
-    if (code !== 0 || (cmd !== "serve" && cmd !== "http")) {
-      process.exit(code);
-    }
+    // Not process.exit(): a server that started keeps running.
+    process.exitCode = code;
   });
 }

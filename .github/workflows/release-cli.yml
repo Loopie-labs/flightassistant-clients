@@ -32,7 +32,6 @@ jobs:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
           cache: "npm"
-          cache-dependency-path: cli/package-lock.json
 
       - name: Read CLI package metadata
         id: meta
@@ -51,12 +50,16 @@ jobs:
       - name: Install, test, and smoke-check binary
         shell: bash
         run: |
-          npm --prefix cli ci
-          npm --prefix cli test
+          npm ci
+          npm test -w @flightassistant/cli
           npm --prefix cli run preview
           test "$(node cli/dist/cli.js --version)" = "${{ steps.meta.outputs.version }}"
           node cli/dist/cli.js --help >/dev/null
           node cli/dist/cli.js completion zsh >/dev/null
+
+      - name: Check that the shared client version is on npm
+        if: github.event_name == 'push'
+        run: npm view "@flightassistant/client@$(node -p "require('./cli/package.json').dependencies['@flightassistant/client']")" version | grep .
 
       - name: Pack npm tarball and compute SHA256
         id: pack

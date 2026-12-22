@@ -8,7 +8,7 @@ import { after, before, describe, it } from "node:test";
 import { createStyler } from "../ansi.js";
 import { evaluateFleetCheck, pickReadyFiles, resolvePlotRecipes, watchFileKey } from "../automation.js";
 import { runCli } from "../cli.js";
-import { ULOG_MAGIC } from "../ulog.js";
+import { ULOG_MAGIC } from "@flightassistant/client";
 
 const KEY = "fi_cli_test_key_automation";
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

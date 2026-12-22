@@ -3,7 +3,7 @@ class Fa < Formula
   homepage "https://flightassistant.app"
   url "__URL__"
   sha256 "__SHA256__"
-  license "MIT"
+  license "Apache-2.0"
   version "__VERSION__"
 
   depends_on "node"

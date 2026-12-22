@@ -13,7 +13,7 @@ import {
   prepareCompanionForUpload,
   stripMcapFile,
 } from "../companion.js";
-import { ULOG_MAGIC } from "../ulog.js";
+import { ULOG_MAGIC } from "@flightassistant/client";
 
 const MCAP_MAGIC = Buffer.from([0x89, 0x4d, 0x43, 0x41, 0x50, 0x30, 0x0d, 0x0a]);
 

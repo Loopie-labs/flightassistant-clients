@@ -1,7 +1,7 @@
 {
   "name": "@flightassistant/mcp",
-  "version": "0.2.4",
-  "description": "MCP server that lets Claude, Cursor, and Codex diagnose PX4 .ulg flight logs with evidence-backed findings.",
+  "version": "0.3.0",
+  "description": "Connects Claude, Cursor and Codex to FlightAssistant, and lets them analyze PX4 .ulg flight logs from your disk.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -52,8 +52,8 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.1",
-    "zod": "^3.24.2"
+    "@flightassistant/client": "^0.2.0",
+    "@modelcontextprotocol/sdk": "^1.32.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
