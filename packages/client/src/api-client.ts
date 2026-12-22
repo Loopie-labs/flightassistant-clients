@@ -7,7 +7,6 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { Readable } from "node:stream";
-import { PACKAGE_VERSION } from "./version.js";
 
 export type FlightStatus = "awaiting_upload" | "processing" | "ready" | "failed";
 
@@ -417,6 +416,8 @@ export class ApiError extends Error {
 export interface ApiClientOptions {
   baseUrl: string;
   apiKey: string;
+  /** Sent as the User-Agent, e.g. `my-tool/1.0`. */
+  userAgent?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -437,6 +438,7 @@ export function normalizeApiBaseUrl(rawUrl: string): string {
 export class FlightAssistantClient {
   readonly baseUrl: string;
   private readonly apiKey: string;
+  private readonly userAgent: string;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: ApiClientOptions) {
@@ -444,11 +446,12 @@ export class FlightAssistantClient {
       throw new ApiError(
         401,
         "missing_api_key",
-        "Missing FlightAssistant API key. Run `fa login` or set FLIGHTASSISTANT_API_KEY."
+        "Missing FlightAssistant API key. Log in, or set FLIGHTASSISTANT_API_KEY."
       );
     }
     this.baseUrl = normalizeApiBaseUrl(options.baseUrl);
     this.apiKey = options.apiKey.trim();
+    this.userAgent = options.userAgent ?? "flightassistant-client";
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
@@ -456,7 +459,7 @@ export class FlightAssistantClient {
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${this.apiKey}`);
     headers.set("Accept", "application/json");
-    headers.set("User-Agent", `flightassistant-cli/${PACKAGE_VERSION}`);
+    headers.set("User-Agent", this.userAgent);
     if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }

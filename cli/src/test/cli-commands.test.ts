@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { runCli } from "../cli.js";
-import { ULOG_MAGIC } from "../ulog.js";
+import { ULOG_MAGIC } from "@flightassistant/client";
 
 const VALID_KEY = "fi_cli_test_key_123456";
 

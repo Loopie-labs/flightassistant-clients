@@ -13,8 +13,8 @@ Open-source clients, local MCP server, shared client SDK, and agent skills for [
 | Path | Description |
 | --- | --- |
 | [`cli/`](./cli) | `@flightassistant/cli` (`fa` / `flightassistant`) — terminal CLI for uploading logs, filtering reports, exporting CSV topics, and running CI severity checks. |
-| [`mcp-server/`](./mcp-server) | `@flightassistant/mcp` (`flightassistant-mcp`) — local stdio MCP server and tool definitions for Claude, Cursor, Windsurf, VS Code, and Codex. |
-| [`packages/client/`](./packages/client) | `@flightassistant/client` — shared auth credentials, browser login, and PX4 ULog validation helpers used across FlightAssistant clients. |
+| [`mcp-server/`](./mcp-server) | `@flightassistant/mcp` (`flightassistant-mcp`) — connects Claude, Cursor, Windsurf, VS Code and Codex to the hosted FlightAssistant MCP server and lets them analyze logs from your disk. |
+| [`packages/client/`](./packages/client) | `@flightassistant/client` — typed API client, saved credentials, browser login and PX4 ULog checks, used by both packages above. |
 | [`contracts/`](./contracts) | `openapi.v1.json` — pinned public OpenAPI v1 contract for the FlightAssistant API. |
 | [`skills/`](./skills) | Agent skills (`flight-triage`, `tuning-audit`, `cli-workflow`). |
 | [`.claude-plugin/`](./.claude-plugin) | Claude Code plugin manifest pairing `@flightassistant/mcp` with the PX4 triage skills. |
@@ -40,10 +40,11 @@ Both tools share credentials at `~/.flightassistant/config.json` (and never send
 ## Development & Tests
 
 ```bash
-npm --prefix packages/client ci && npm --prefix packages/client test
-npm --prefix cli ci && npm --prefix cli test
-npm --prefix mcp-server ci && npm --prefix mcp-server test
+npm ci
+npm test --workspaces
 ```
+
+The CLI and MCP packages both use `packages/client`, which npm links here automatically. Release it first when it changes: `client-v*`, then `cli-v*` or `mcp-v*`.
 
 ## License & Trademark
 

@@ -5,7 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { getCredentialsDir } from "./credentials.js";
+import { getCredentialsDir } from "@flightassistant/client";
 
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const NPM_LATEST_URL = "https://registry.npmjs.org/@flightassistant/cli/latest";

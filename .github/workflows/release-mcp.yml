@@ -28,7 +28,6 @@ jobs:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
           cache: "npm"
-          cache-dependency-path: mcp-server/package-lock.json
 
       - name: Check version matches tag
         id: meta
@@ -46,11 +45,15 @@ jobs:
 
       - name: Install, test, and smoke-check binary
         run: |
-          npm --prefix mcp-server ci
-          npm --prefix mcp-server test
+          npm ci
+          npm test -w @flightassistant/mcp
           npm --prefix mcp-server run preview
           test "$(node mcp-server/dist/cli.js --version)" = "${{ steps.meta.outputs.version }}"
           node mcp-server/dist/cli.js --help >/dev/null
+
+      - name: Check that the shared client version is on npm
+        if: github.event_name == 'push'
+        run: npm view "@flightassistant/client@$(node -p "require('./mcp-server/package.json').dependencies['@flightassistant/client']")" version | grep .
 
       - name: Pack npm tarball
         run: |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0
+
+- The API client, login and log checks now come from `@flightassistant/client`. Commands and output are unchanged.
+
 ## 1.4.0
 
 ### New

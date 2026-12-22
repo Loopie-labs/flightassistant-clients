@@ -3,7 +3,7 @@
  * aligned with the FlightAssistant web app so CLI and UI rank findings identically.
  */
 
-import type { BoundaryFinding, Finding, FlightReport } from "./api-client.js";
+import type { BoundaryFinding, Finding, FlightReport } from "@flightassistant/client";
 
 export type NormalizedSeverity = "critical" | "high" | "medium" | "low" | "info";
 

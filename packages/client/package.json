@@ -1,7 +1,7 @@
 {
   "name": "@flightassistant/client",
-  "version": "0.1.0",
-  "description": "Shared authentication credentials, browser login, and PX4 ULog validation helpers for FlightAssistant clients.",
+  "version": "0.2.0",
+  "description": "Typed FlightAssistant API client, with saved credentials, browser login and PX4 ULog checks.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -14,6 +14,7 @@
   ],
   "scripts": {
     "build": "tsc",
+    "prepare": "npm run build",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test dist/test/*.test.js",

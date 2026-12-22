@@ -15,9 +15,8 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: cli/package-lock.json
-      - run: npm --prefix cli ci
-      - run: npm --prefix cli test
+      - run: npm ci
+      - run: npm test -w @flightassistant/cli
 
   mcp-server:
     name: MCP server tests
@@ -28,9 +27,8 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: mcp-server/package-lock.json
-      - run: npm --prefix mcp-server ci
-      - run: npm --prefix mcp-server test
+      - run: npm ci
+      - run: npm test -w @flightassistant/mcp
 
   client:
     name: Shared client package tests
@@ -41,6 +39,5 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: packages/client/package-lock.json
-      - run: npm --prefix packages/client ci
-      - run: npm --prefix packages/client test
+      - run: npm ci
+      - run: npm test -w @flightassistant/client

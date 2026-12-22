@@ -8,14 +8,16 @@ import {
   getCredentialsPath,
   loadCredentials,
   maskApiKey,
+  runBrowserLogin,
   saveCredentials,
-} from "../credentials.js";
-import { runBrowserLogin } from "../login.js";
-import { ULOG_MAGIC, ULogValidationError, validateLocalULogFile } from "../ulog.js";
+  ULOG_MAGIC,
+  ULogValidationError,
+  validateLocalULogFile,
+} from "../index.js";
 
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix = "fa-cli-cred-"): string {
+function makeTempDir(prefix = "fa-client-"): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;

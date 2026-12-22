@@ -1,0 +1,16 @@
+{
+  "name": "flightassistant-clients",
+  "private": true,
+  "workspaces": [
+    "packages/client",
+    "cli",
+    "mcp-server"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "test": "npm test --workspaces"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

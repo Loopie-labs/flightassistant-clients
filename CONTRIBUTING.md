@@ -15,8 +15,8 @@ By adding `Signed-off-by`, you agree to the [Developer Certificate of Origin](ht
 ## Running Tests
 
 ```bash
-npm --prefix cli ci && npm --prefix cli test
-npm --prefix mcp-server ci && npm --prefix mcp-server test
+npm ci
+npm test --workspaces
 ```
 
 ## License

@@ -9,14 +9,14 @@ import { isNewerSemver, maybeNotifyUpdate } from "../update-check.js";
 const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 describe("packaging, Homebrew formula & update check", () => {
-  it("has zero runtime dependencies and valid binary entrypoints", () => {
+  it("depends only on the shared client and has valid binary entrypoints", () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(cliRoot, "package.json"), "utf8")) as {
       name: string;
       dependencies?: Record<string, string>;
       bin?: Record<string, string>;
     };
     assert.equal(pkg.name, "@flightassistant/cli");
-    assert.deepEqual(pkg.dependencies ?? {}, {});
+    assert.deepEqual(Object.keys(pkg.dependencies ?? {}), ["@flightassistant/client"]);
     assert.equal(pkg.bin?.fa, "dist/cli.js");
     assert.equal(pkg.bin?.flightassistant, "dist/cli.js");
   });

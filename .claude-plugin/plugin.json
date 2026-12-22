@@ -1,7 +1,7 @@
 {
   "name": "flightassistant",
-  "version": "0.2.0",
-  "description": "Deterministic PX4 ULog (.ulg) flight diagnostics, telemetry plotting, and parameter intelligence over MCP.",
+  "version": "0.3.0",
+  "description": "Deterministic PX4 ULog (.ulg) flight diagnostics, telemetry plotting, and parameter intelligence over MCP. Mostly read-only; on request, tools can also upload logs to your account, edit labels, maintenance records and finding feedback, and create a link to share a report. No tool deletes anything.",
   "author": {
     "name": "FlightAssistant",
     "url": "https://flightassistant.app"

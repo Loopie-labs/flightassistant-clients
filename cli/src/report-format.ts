@@ -8,7 +8,7 @@ import type {
   Flight,
   FlightReport,
   TopicData,
-} from "./api-client.js";
+} from "@flightassistant/client";
 import { createStyler, type Styler } from "./ansi.js";
 import {
   countBySeverity,

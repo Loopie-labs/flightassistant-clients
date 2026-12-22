@@ -10,12 +10,23 @@ import * as readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import {
   ApiError,
+  clearCredentials,
+  DEFAULT_APP_URL,
+  type FeedbackVerdict,
   Flight,
   FlightAssistantClient,
   FlightReport,
+  getCredentialsDir,
+  getCredentialsPath,
+  loadCredentials,
+  maskApiKey,
+  openBrowserUrl,
+  runBrowserLogin,
+  saveCredentials,
   Share,
-  type FeedbackVerdict,
-} from "./api-client.js";
+  ULogValidationError,
+  validateLocalULogFile,
+} from "@flightassistant/client";
 import { createStyler, formatTable, shouldUseColor } from "./ansi.js";
 import {
   evaluateFleetCheck,
@@ -42,15 +53,6 @@ import {
   type ParsedCliArgs,
 } from "./args.js";
 import { generateCompletionScript, type CompletionShell } from "./completions.js";
-import {
-  clearCredentials,
-  getCredentialsDir,
-  getCredentialsPath,
-  loadCredentials,
-  maskApiKey,
-  saveCredentials,
-} from "./credentials.js";
-import { DEFAULT_APP_URL, openBrowserUrl, runBrowserLogin } from "./login.js";
 import {
   formatBatchSummaryHuman,
   formatBatchSummaryMarkdown,
@@ -81,7 +83,6 @@ import {
   formatTopicDataCsv,
   verdictBadgeInfo,
 } from "./report-format.js";
-import { ULogValidationError, validateLocalULogFile } from "./ulog.js";
 import { maybeNotifyUpdate } from "./update-check.js";
 import { PACKAGE_VERSION } from "./version.js";
 
@@ -693,6 +694,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         const key = parsed.apiKey.trim();
         if (!parsed.noVerify) {
           const client = new FlightAssistantClient({
+            userAgent: `flightassistant-cli/${PACKAGE_VERSION}`,
             baseUrl: apiUrl,
             apiKey: key,
             fetchImpl: io.fetchImpl,
@@ -981,6 +983,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
     const apiKey = await resolveApiKeyOrLogin(parsed, io);
     const client = new FlightAssistantClient({
+      userAgent: `flightassistant-cli/${PACKAGE_VERSION}`,
       baseUrl: apiUrl,
       apiKey,
       fetchImpl: io.fetchImpl,
