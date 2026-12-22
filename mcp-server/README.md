@@ -87,9 +87,8 @@ Most tools only read. These don't, and your agent should use them only when you 
 | --- | --- |
 | `analyze_local_log`, `upload_flight_from_url`, `get_upload_url`, `process_flight` | **Send** a `.ulg` flight log to your FlightAssistant account and start analysis. |
 | `rename_flight`, `log_maintenance`, `rate_finding` | **Change** a flight label, a vehicle's maintenance history and baselines, or your feedback on a finding. |
-| `create_share_link` | **Share** one report: creates an unlisted link that anyone who has it can view, for 30 days unless you choose otherwise. It never shows GPS or location data. You can revoke it in the web app. |
 
-No tool can delete anything.
+No tool can share, publish or delete anything.
 
 ### Claude Code plugin
 
@@ -295,7 +294,7 @@ files aren't.
 ### 0.3.0
 
 - Tools, prompts and instructions now come from the hosted server, so they no longer change only when you update
-  this package. New since 0.2.4: `create_share_link`.
+  this package.
 - **Breaking:** the local server needs to reach `https://mcp.flightassistant.app` when it starts.
 - Fixed: the server stopped at launch when an option such as `--api-key` came before the command.
 
