@@ -262,26 +262,6 @@ export interface ShareList {
   data: Share[];
 }
 
-export type FeedbackVerdict =
-  | "correct"
-  | "false_positive"
-  | "wrong_time"
-  | "wrong_severity"
-  | "missed_issue"
-  | "other";
-
-export interface FindingFeedback {
-  finding_id: string;
-  analyzer_version?: string | null;
-  verdict: FeedbackVerdict;
-  comment?: string | null;
-}
-
-export interface FindingFeedbackList {
-  flight_id: string;
-  data: FindingFeedback[];
-}
-
 export interface Vehicle {
   id: string;
   name: string;
@@ -879,20 +859,6 @@ export class FlightAssistantClient {
         body: form,
         signal: AbortSignal.timeout(180_000),
       }
-    );
-  }
-
-  // --- Finding Feedback ---
-
-  async rateFinding(
-    flightId: string,
-    findingId: string,
-    verdict: FeedbackVerdict,
-    comment?: string
-  ): Promise<FindingFeedback> {
-    return this.requestJson<FindingFeedback>(
-      `/flights/${encodeURIComponent(flightId)}/findings/${encodeURIComponent(findingId)}/feedback`,
-      { method: "PUT", body: JSON.stringify({ verdict, ...(comment ? { comment } : {}) }) }
     );
   }
 }

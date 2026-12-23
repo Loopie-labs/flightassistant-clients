@@ -12,7 +12,6 @@ import {
   ApiError,
   clearCredentials,
   DEFAULT_APP_URL,
-  type FeedbackVerdict,
   Flight,
   FlightAssistantClient,
   FlightReport,
@@ -106,15 +105,6 @@ export interface CliIo {
   /** `fa watch`: stops the watcher when aborted (Ctrl+C in the terminal). */
   stopSignal?: AbortSignal;
 }
-
-const FEEDBACK_VERDICTS = new Set<FeedbackVerdict>([
-  "correct",
-  "false_positive",
-  "wrong_time",
-  "wrong_severity",
-  "missed_issue",
-  "other",
-]);
 
 function resolveApiKeyWithSource(
   parsed: ParsedCliArgs,
@@ -2095,28 +2085,6 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       } finally {
         await prepared.cleanup();
       }
-    }
-
-    if (parsed.command === "feedback") {
-      const [flightId, findingId, verdictRaw] = parsed.positional;
-      if (!flightId || !findingId || !verdictRaw) {
-        io.stderr("Usage: fa feedback <flight_id> <finding_id> <verdict> [--comment <text>]\n");
-        return 2;
-      }
-      const verdict = verdictRaw.toLowerCase() as FeedbackVerdict;
-      if (!FEEDBACK_VERDICTS.has(verdict)) {
-        io.stderr(
-          `Invalid verdict '${verdictRaw}'. Valid verdicts: ${Array.from(FEEDBACK_VERDICTS).join(", ")}.\n`
-        );
-        return 2;
-      }
-      const res = await client.rateFinding(flightId, findingId, verdict, parsed.comment);
-      if (parsed.outputFormat === "json") {
-        io.stdout(JSON.stringify(res, null, 2) + "\n");
-      } else {
-        io.stdout(`Saved feedback '${res.verdict}' for ${res.finding_id} on flight ${flightId}.\n`);
-      }
-      return 0;
     }
 
     io.stderr(`Unknown command: ${parsed.command}\n\n${globalUsageText()}`);

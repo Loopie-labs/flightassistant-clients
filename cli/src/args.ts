@@ -60,7 +60,6 @@ export interface ParsedCliArgs {
   topic?: string;
   fields?: string[];
   title?: string;
-  comment?: string;
   failOn?: string;
   failIf?: string;
   ignore: string[];
@@ -172,7 +171,6 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   let topic: string | undefined;
   let fields: string[] | undefined;
   let title: string | undefined;
-  let comment: string | undefined;
   let failOn: string | undefined;
   let failIf: string | undefined;
   const ignore: string[] = [];
@@ -224,7 +222,6 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       }
     },
     "--title": (v) => { title = v; },
-    "--comment": (v) => { comment = v; },
     "--severity": (v) => {
       const parsed = parseSeverityFilter(v);
       filterOptions.severities = parsed.severities;
@@ -501,7 +498,6 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     topic,
     fields,
     title,
-    comment,
     failOn,
     failIf,
     ignore,
@@ -580,7 +576,6 @@ Telemetry & Diagnostics:
   vehicle <vehicle_id>      Inspect vehicle details, --health, or --trends
   fleet                     Fleet health, drift digests (--format slack|discord), and webhooks
   companion                 Strip bulk sensor channels from .mcap/.db3 locally or attach companion logs
-  feedback <flt> <id> <v>   Rate a finding (correct, false_positive, wrong_time, ...)
 
 Utilities:
   completion <shell>        Print shell completions (bash, zsh, fish)
@@ -902,11 +897,6 @@ Examples:
   fa watch /media/sdcard/log --recursive
   fa watch ./field-day --skip-existing --label "Field day"
   fa watch ./logs --once --fail-on high`,
-
-  feedback: `Usage: fa feedback <flight_id> <finding_id> <verdict> [--comment <text>] [--json]
-
-Rate a finding to improve empirical calibration.
-Verdicts: correct, false_positive, wrong_time, wrong_severity, missed_issue, other`,
 
   completion: `Usage: fa completion <bash|zsh|fish>
 

@@ -731,8 +731,17 @@
       },
       "CompareFlightsResponse": {
         "properties": {
+          "caveats": {
+            "description": "Differences that weaken the comparison, such as another vehicle or firmware.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Caveats",
+            "type": "array"
+          },
           "findings_diff": {
             "additionalProperties": true,
+            "description": "The same problems grouped: `resolved_in_b`, `not_tested_in_b`, `new_in_b` and `persistent_in_both`.",
             "title": "Findings Diff",
             "type": "object"
           },
@@ -744,7 +753,13 @@
             "title": "Flight Id B",
             "type": "string"
           },
+          "headline": {
+            "description": "For example `1 fixed, 1 still there, 1 not tested`.",
+            "title": "Headline",
+            "type": "string"
+          },
           "kpi_deltas": {
+            "description": "Measured numbers, each with a `verdict`: `better`, `worse`, `same`, `changed` or `not_measured`.",
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -766,6 +781,15 @@
             "additionalProperties": true,
             "title": "Parameters",
             "type": "object"
+          },
+          "problems": {
+            "description": "Every problem of either flight with its `verdict` (`fixed`, `improved`, `unchanged`, `worse`, `new` or `not_tested`) and the `reason` for it.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Problems",
+            "type": "array"
           }
         },
         "required": [
@@ -773,9 +797,12 @@
           "flight_id_b",
           "metadata_a",
           "metadata_b",
-          "parameters",
+          "headline",
+          "caveats",
+          "problems",
+          "findings_diff",
           "kpi_deltas",
-          "findings_diff"
+          "parameters"
         ],
         "title": "CompareFlightsResponse",
         "type": "object"
@@ -1816,7 +1843,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stable id of the check, `<aspect>.<title>` (e.g. `crash.log_ended_armed_airborne`). Use it to send feedback on the finding.",
+            "description": "Stable id of the check, `<aspect>.<title>` (e.g. `crash.log_ended_in_flight`).",
             "title": "Id"
           },
           "severity": {
@@ -1869,241 +1896,6 @@
           "severity"
         ],
         "title": "Finding",
-        "type": "object"
-      },
-      "FindingFeedback": {
-        "properties": {
-          "analyzer_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Analyzer Version"
-          },
-          "comment": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comment"
-          },
-          "finding_id": {
-            "title": "Finding Id",
-            "type": "string"
-          },
-          "verdict": {
-            "enum": [
-              "correct",
-              "false_positive",
-              "wrong_time",
-              "wrong_severity",
-              "missed_issue",
-              "other"
-            ],
-            "title": "Verdict",
-            "type": "string"
-          }
-        },
-        "required": [
-          "finding_id",
-          "verdict"
-        ],
-        "title": "FindingFeedback",
-        "type": "object"
-      },
-      "FindingFeedbackList": {
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/FindingFeedback"
-            },
-            "title": "Data",
-            "type": "array"
-          },
-          "flight_id": {
-            "title": "Flight Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "flight_id",
-          "data"
-        ],
-        "title": "FindingFeedbackList",
-        "type": "object"
-      },
-      "FindingFeedbackRequest": {
-        "properties": {
-          "comment": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comment"
-          },
-          "verdict": {
-            "enum": [
-              "correct",
-              "false_positive",
-              "wrong_time",
-              "wrong_severity",
-              "missed_issue",
-              "other"
-            ],
-            "title": "Verdict",
-            "type": "string"
-          }
-        },
-        "required": [
-          "verdict"
-        ],
-        "title": "FindingFeedbackRequest",
-        "type": "object"
-      },
-      "FindingPrecisionItem": {
-        "properties": {
-          "correct_count": {
-            "title": "Correct Count",
-            "type": "integer"
-          },
-          "empirical_precision": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Empirical Precision"
-          },
-          "evaluated_count": {
-            "title": "Evaluated Count",
-            "type": "integer"
-          },
-          "false_positive_count": {
-            "title": "False Positive Count",
-            "type": "integer"
-          },
-          "finding_id": {
-            "title": "Finding Id",
-            "type": "string"
-          },
-          "missed_issue_count": {
-            "title": "Missed Issue Count",
-            "type": "integer"
-          },
-          "other_count": {
-            "title": "Other Count",
-            "type": "integer"
-          },
-          "review_candidate": {
-            "default": false,
-            "title": "Review Candidate",
-            "type": "boolean"
-          },
-          "sample_sufficiency": {
-            "enum": [
-              "insufficient",
-              "preliminary",
-              "calibrated"
-            ],
-            "title": "Sample Sufficiency",
-            "type": "string"
-          },
-          "total_feedback": {
-            "title": "Total Feedback",
-            "type": "integer"
-          },
-          "wilson_lower_95": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wilson Lower 95"
-          },
-          "wilson_upper_95": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wilson Upper 95"
-          },
-          "wrong_severity_count": {
-            "title": "Wrong Severity Count",
-            "type": "integer"
-          },
-          "wrong_time_count": {
-            "title": "Wrong Time Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "finding_id",
-          "total_feedback",
-          "evaluated_count",
-          "correct_count",
-          "false_positive_count",
-          "wrong_time_count",
-          "wrong_severity_count",
-          "missed_issue_count",
-          "other_count",
-          "sample_sufficiency"
-        ],
-        "title": "FindingPrecisionItem",
-        "type": "object"
-      },
-      "FindingPrecisionReport": {
-        "properties": {
-          "analyzer_version_filter": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Analyzer Version Filter"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/FindingPrecisionItem"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "min_calibrated_samples": {
-            "default": 30,
-            "title": "Min Calibrated Samples",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "FindingPrecisionReport",
         "type": "object"
       },
       "FindingsRanking": {
@@ -2930,209 +2722,6 @@
         "title": "FlightReport",
         "type": "object"
       },
-      "FlightResolution": {
-        "properties": {
-          "analyzer_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Analyzer Version"
-          },
-          "confirmed_finding_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confirmed Finding Id"
-          },
-          "corrective_action": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Corrective Action"
-          },
-          "flight_id": {
-            "title": "Flight Id",
-            "type": "string"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
-          },
-          "root_cause": {
-            "title": "Root Cause",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "confirmed_root_cause",
-              "ruled_out",
-              "inconclusive_inspection",
-              "mitigated"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "subsystem": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subsystem"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
-          },
-          "verified_fix": {
-            "default": false,
-            "title": "Verified Fix",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "flight_id",
-          "status",
-          "root_cause"
-        ],
-        "title": "FlightResolution",
-        "type": "object"
-      },
-      "FlightResolutionEnvelope": {
-        "properties": {
-          "flight_id": {
-            "title": "Flight Id",
-            "type": "string"
-          },
-          "resolution": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FlightResolution"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "flight_id"
-        ],
-        "title": "FlightResolutionEnvelope",
-        "type": "object"
-      },
-      "FlightResolutionRequest": {
-        "properties": {
-          "confirmed_finding_id": {
-            "anyOf": [
-              {
-                "maxLength": 265,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confirmed Finding Id"
-          },
-          "corrective_action": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Corrective Action"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
-          },
-          "root_cause": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Root Cause",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "confirmed_root_cause",
-              "ruled_out",
-              "inconclusive_inspection",
-              "mitigated"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "subsystem": {
-            "anyOf": [
-              {
-                "maxLength": 64,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subsystem"
-          },
-          "verified_fix": {
-            "default": false,
-            "title": "Verified Fix",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "status",
-          "root_cause"
-        ],
-        "title": "FlightResolutionRequest",
-        "type": "object"
-      },
       "FlightSynthesis": {
         "properties": {
           "blind_spots": {
@@ -3280,6 +2869,165 @@
         "title": "FlightVehicleContext",
         "type": "object"
       },
+      "FlightVerdict": {
+        "properties": {
+          "actual_cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cause the user gave when rejecting it.",
+            "title": "Actual Cause"
+          },
+          "causes": {
+            "items": {
+              "$ref": "#/components/schemas/VerdictCause"
+            },
+            "title": "Causes",
+            "type": "array"
+          },
+          "conclusion": {
+            "enum": [
+              "cause_found",
+              "no_problem",
+              "not_enough_data"
+            ],
+            "title": "Conclusion",
+            "type": "string"
+          },
+          "confidence": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/VerdictFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "fix": {
+            "title": "Fix",
+            "type": "string"
+          },
+          "gaps": {
+            "description": "What was still missing when it was saved.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "enum": [
+                  "accepted",
+                  "rejected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the user said about it.",
+            "title": "Review"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "chat",
+                  "app",
+                  "api"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`api`: an AI connected with an API key or over MCP.",
+            "title": "Source"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "conclusion",
+          "confidence",
+          "facts",
+          "causes",
+          "fix",
+          "gaps"
+        ],
+        "title": "FlightVerdict",
+        "type": "object"
+      },
+      "FlightVerdictList": {
+        "properties": {
+          "current_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The verdict to go by: the newest accepted one, otherwise the newest that was not rejected.",
+            "title": "Current Id"
+          },
+          "data": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/FlightVerdict"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "flight_id": {
+            "title": "Flight Id",
+            "type": "string"
+          },
+          "open_investigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenInvestigation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An investigation started after the newest verdict that has not saved one."
+          }
+        },
+        "required": [
+          "flight_id",
+          "data"
+        ],
+        "title": "FlightVerdictList",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3393,6 +3141,40 @@
           "data"
         ],
         "title": "MaintenanceList",
+        "type": "object"
+      },
+      "OpenInvestigation": {
+        "properties": {
+          "open_causes": {
+            "title": "Open Causes",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "chat",
+              "app",
+              "api"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "symptom": {
+            "title": "Symptom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "started_at",
+          "source",
+          "symptom",
+          "open_causes"
+        ],
+        "title": "OpenInvestigation",
         "type": "object"
       },
       "Plot": {
@@ -4795,6 +4577,151 @@
         "title": "VehicleTrends",
         "type": "object"
       },
+      "VerdictCause": {
+        "properties": {
+          "cause": {
+            "title": "Cause",
+            "type": "string"
+          },
+          "evidence": {
+            "default": "",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "supported",
+              "ruled_out"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cause",
+          "kind",
+          "status"
+        ],
+        "title": "VerdictCause",
+        "type": "object"
+      },
+      "VerdictFact": {
+        "properties": {
+          "check": {
+            "description": "Whether the log shows it when code measures it again. `not_measured`: only the investigator says so.",
+            "enum": [
+              "holds",
+              "does_not_hold",
+              "not_measured"
+            ],
+            "title": "Check",
+            "type": "string"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "measured": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured"
+          },
+          "stat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What `measured` is: `max`, `longest_gap` and so on, a `parameter`'s value, or how often a `message` was logged.",
+            "title": "Stat"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The logged signal behind the fact, to plot it.",
+            "title": "Topic"
+          },
+          "why_not_measured": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The investigator's reason for giving no measurement.",
+            "title": "Why Not Measured"
+          }
+        },
+        "required": [
+          "text",
+          "check"
+        ],
+        "title": "VerdictFact",
+        "type": "object"
+      },
+      "VerdictReview": {
+        "properties": {
+          "actual_cause": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `rejected`: the real cause, if known.",
+            "title": "Actual Cause"
+          },
+          "review": {
+            "enum": [
+              "accepted",
+              "rejected"
+            ],
+            "title": "Review",
+            "type": "string"
+          }
+        },
+        "required": [
+          "review"
+        ],
+        "title": "VerdictReview",
+        "type": "object"
+      },
       "WearProjection": {
         "properties": {
           "action": {
@@ -5540,7 +5467,7 @@
     },
     "/flights/compare": {
       "post": {
-        "description": "Computes a structured A/B diff between Flight A (baseline) and Flight B across initial parameters (optionally filtering calibration/counter noise), subsystem & boundary KPI deltas (B - A and % change), and report findings grouped into resolved_in_b, new_in_b, and persistent_in_both.",
+        "description": "Says for each problem in flight A whether flight B shows it as fixed, improved, unchanged or worse, or could not test it, and lists new problems. A problem is fixed only when the same check ran in flight B and B flew long enough to show it again. Also returns the measured numbers and the parameters that differ.",
         "operationId": "compare_flights_endpoint_flights_compare_post",
         "requestBody": {
           "content": {
@@ -6226,278 +6153,6 @@
         "summary": "Decode PX4 console logs, events, and bitmask transitions"
       }
     },
-    "/flights/{flight_id}/findings/feedback": {
-      "get": {
-        "operationId": "list_finding_feedback_flights__flight_id__findings_feedback_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "flight_id",
-            "required": true,
-            "schema": {
-              "title": "Flight Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FindingFeedbackList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          }
-        },
-        "security": [
-          {
-            "ApiKey": []
-          }
-        ],
-        "summary": "List your feedback on a flight's findings"
-      }
-    },
-    "/flights/{flight_id}/findings/{finding_id}/feedback": {
-      "delete": {
-        "operationId": "delete_finding_feedback_flights__flight_id__findings__finding_id__feedback_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "flight_id",
-            "required": true,
-            "schema": {
-              "title": "Flight Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "finding_id",
-            "required": true,
-            "schema": {
-              "title": "Finding Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          }
-        },
-        "security": [
-          {
-            "ApiKey": []
-          }
-        ],
-        "summary": "Remove your feedback on a finding"
-      },
-      "put": {
-        "description": "Tell us whether a finding was right. `verdict` is `correct`, `false_positive`, `wrong_time`, `wrong_severity`, `missed_issue` or `other`. Feedback is tied to the analyzer version that produced the finding and feeds the validation corpus.",
-        "operationId": "put_finding_feedback_flights__flight_id__findings__finding_id__feedback_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "flight_id",
-            "required": true,
-            "schema": {
-              "title": "Flight Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "finding_id",
-            "required": true,
-            "schema": {
-              "title": "Finding Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FindingFeedbackRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FindingFeedback"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          }
-        },
-        "security": [
-          {
-            "ApiKey": []
-          }
-        ],
-        "summary": "Rate a finding"
-      }
-    },
     "/flights/{flight_id}/forensic/{action}": {
       "post": {
         "operationId": "run_forensic_action_flights__flight_id__forensic__action__post",
@@ -7158,7 +6813,7 @@
     },
     "/flights/{flight_id}/query": {
       "post": {
-        "description": "Executes a read-only DuckDB SQL SELECT (or WITH ... SELECT) query over all logged topic Parquet views for the flight. Every view exposes `t_rel_s` alongside raw `timestamp` (us).",
+        "description": "Executes a read-only DuckDB SQL SELECT (or WITH ... SELECT) query over all logged topic Parquet views for the flight. Every view exposes `t_rel_s` alongside raw `timestamp` (us). `parameters` holds the settings, with one more row for each change in flight, and `messages` what PX4 logged as text.",
         "operationId": "query_telemetry_endpoint_flights__flight_id__query_post",
         "parameters": [
           {
@@ -7384,257 +7039,6 @@
           }
         ],
         "summary": "Get the flight report"
-      }
-    },
-    "/flights/{flight_id}/resolution": {
-      "delete": {
-        "operationId": "delete_flight_resolution_flights__flight_id__resolution_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "flight_id",
-            "required": true,
-            "schema": {
-              "title": "Flight Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          }
-        },
-        "security": [
-          {
-            "ApiKey": []
-          }
-        ],
-        "summary": "Delete your post-flight inspection resolution"
-      },
-      "get": {
-        "operationId": "get_flight_resolution_flights__flight_id__resolution_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "flight_id",
-            "required": true,
-            "schema": {
-              "title": "Flight Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FlightResolutionEnvelope"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          }
-        },
-        "security": [
-          {
-            "ApiKey": []
-          }
-        ],
-        "summary": "Get your post-flight inspection resolution"
-      },
-      "put": {
-        "operationId": "put_flight_resolution_flights__flight_id__resolution_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "flight_id",
-            "required": true,
-            "schema": {
-              "title": "Flight Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FlightResolutionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FlightResolution"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          }
-        },
-        "security": [
-          {
-            "ApiKey": []
-          }
-        ],
-        "summary": "Record the verified post-flight physical root-cause resolution"
       }
     },
     "/flights/{flight_id}/shares": {
@@ -8495,25 +7899,18 @@
         "summary": "This flight against its vehicle's baseline"
       }
     },
-    "/insights/finding-precision": {
+    "/flights/{flight_id}/verdicts": {
       "get": {
-        "operationId": "get_finding_precision_insights_finding_precision_get",
+        "description": "What each investigation concluded, with its evidence, and whether one is still open.",
+        "operationId": "list_flight_verdicts_flights__flight_id__verdicts_get",
         "parameters": [
           {
-            "in": "query",
-            "name": "analyzer_version",
-            "required": false,
+            "in": "path",
+            "name": "flight_id",
+            "required": true,
             "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Analyzer Version"
+              "title": "Flight Id",
+              "type": "string"
             }
           }
         ],
@@ -8522,7 +7919,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FindingPrecisionReport"
+                  "$ref": "#/components/schemas/FlightVerdictList"
                 }
               }
             },
@@ -8584,7 +7981,188 @@
             "ApiKey": []
           }
         ],
-        "summary": "Empirical finding precision with 95% Wilson confidence bounds"
+        "summary": "List the verdicts of a flight's investigations"
+      }
+    },
+    "/flights/{flight_id}/verdicts/{verdict_id}/review": {
+      "delete": {
+        "operationId": "delete_verdict_review_flights__flight_id__verdicts__verdict_id__review_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flight_id",
+            "required": true,
+            "schema": {
+              "title": "Flight Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "verdict_id",
+            "required": true,
+            "schema": {
+              "title": "Verdict Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Take back your review of a verdict"
+      },
+      "put": {
+        "description": "Say whether the conclusion was right. Signed-in users only: an API key cannot review.",
+        "operationId": "put_verdict_review_flights__flight_id__verdicts__verdict_id__review_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flight_id",
+            "required": true,
+            "schema": {
+              "title": "Flight Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "verdict_id",
+            "required": true,
+            "schema": {
+              "title": "Verdict Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerdictReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Accept or reject a verdict"
       }
     },
     "/plot-recipes": {
