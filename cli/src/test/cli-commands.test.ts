@@ -23,7 +23,6 @@ describe("CLI end-to-end commands", () => {
   let lastLabelPatch: string | null = null;
   let lastCreatedShareExpiry: unknown = undefined;
   let deletedIds: string[] = [];
-  let feedbackBody: Record<string, unknown> | null = null;
   let lastDecodeBody: Record<string, unknown> | null = null;
   let lastQueryBody: Record<string, unknown> | null = null;
   let lastCompareBody: Record<string, unknown> | null = null;
@@ -324,12 +323,6 @@ describe("CLI end-to-end commands", () => {
 
       if (req.method === "GET" && url.pathname === "/v1/fleet") {
         send(200, { engine_version: 1, summary: { total_vehicles: 1, alert: 0, watch: 1 }, vehicles: [], alerts: [{ vehicle_name: "Quad Alpha", message: "Vibration watch" }], peer_outliers: [], battery_packs: [] });
-        return;
-      }
-
-      if (req.method === "PUT" && url.pathname === "/v1/flights/flt-1/findings/crash.log_ended_armed_airborne/feedback") {
-        feedbackBody = jsonBody;
-        send(200, { finding_id: "crash.log_ended_armed_airborne", verdict: jsonBody.verdict, comment: jsonBody.comment });
         return;
       }
 
@@ -694,7 +687,7 @@ describe("CLI end-to-end commands", () => {
     );
   });
 
-  it("runs topics, topic --csv, plots (cross-origin auth guard), digest, params, tuning, fleet & feedback", async () => {
+  it("runs topics, topic --csv, plots (cross-origin auth guard), digest, params, tuning & fleet", async () => {
     let topicsOut = "";
     assert.equal(
       await runCli(["topics", "flt-1", "--fields"], {
@@ -785,16 +778,6 @@ describe("CLI end-to-end commands", () => {
       0
     );
     assert.ok(vehOut.includes("WATCH"));
-
-    assert.equal(
-      await runCli(["feedback", "flt-1", "crash.log_ended_armed_airborne", "correct", "--comment", "Confirmed"], {
-        stdout: () => {},
-        stderr: () => {},
-        env: makeEnv(),
-      }),
-      0
-    );
-    assert.equal(feedbackBody?.verdict, "correct");
   });
 
   it("runs timeline, phases, events, query, and compare on uploaded flights", async () => {

@@ -36,7 +36,6 @@ describe("OpenAPI v1 contract", () => {
       ["/flights/{flight_id}/forensic/{action}", ["post"]],
       ["/flights/{flight_id}/shares", ["get", "post"]],
       ["/flights/{flight_id}/shares/{token}", ["delete"]],
-      ["/flights/{flight_id}/findings/{finding_id}/feedback", ["put", "delete"]],
       ["/flights/{flight_id}/vehicle", ["put"]],
       ["/flights/compare", ["post"]],
       ["/flights/search", ["post"]],

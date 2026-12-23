@@ -139,7 +139,6 @@ Use `--fail-on <critical|high|medium|low|none>` to turn `fa analyze` or `fa repo
 - `fa tuning <flight_id>` — Run PID & gyro notch tuning advisor
 - `fa vehicles` / `fa vehicle <vehicle_id> [--health | --trends]` / `fa fleet` — Vehicle & fleet health
 - `fa fleet --fail-on <watch|alert> [--md]` — Nightly fleet check: exits `3` when any vehicle or alert is at or above the level (`watch` includes `alert`); `--md` gives a summary for a GitHub issue
-- `fa feedback <flight_id> <finding_id> <verdict> [--comment <text>]` — Rate finding accuracy (`correct`, `false_positive`, `wrong_time`, `wrong_severity`, `missed_issue`, `other`)
 - `fa completion <bash|zsh|fish>` — Print shell completion script
 
 ---

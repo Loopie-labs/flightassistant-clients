@@ -30,7 +30,6 @@ const COMMANDS = [
   "fleet",
   "companion",
   "watch",
-  "feedback",
   "demo",
   "timeline",
   "phases",
@@ -209,7 +208,6 @@ _flightassistant() {
     'fleet:Show fleet health overview'
     'companion:Prepare or attach slim companion telemetry'
     'watch:Upload new logs as they appear in a folder'
-    'feedback:Rate a finding'
     'demo:Analyze a sample PX4 crash flight'
     'timeline:Show the failure timeline of a flight'
     'phases:Show flight phases and mode changes'
@@ -310,7 +308,6 @@ for bin in fa flightassistant
   complete -c $bin -n "__fish_use_subcommand" -a "fleet" -d "Fleet health overview"
   complete -c $bin -n "__fish_use_subcommand" -a "companion" -d "Prepare or attach slim companion telemetry"
   complete -c $bin -n "__fish_use_subcommand" -a "watch" -d "Upload new logs from a folder"
-  complete -c $bin -n "__fish_use_subcommand" -a "feedback" -d "Rate a finding"
   complete -c $bin -n "__fish_use_subcommand" -a "demo" -d "Analyze a sample crash flight"
   complete -c $bin -n "__fish_use_subcommand" -a "timeline" -d "Failure timeline"
   complete -c $bin -n "__fish_use_subcommand" -a "phases" -d "Flight phases"
