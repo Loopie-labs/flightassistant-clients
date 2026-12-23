@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0
+
+- Removed `fa feedback`: the API no longer has finding ratings. Accept or reject a verdict on the flight page in the web app instead.
+
 ## 1.5.0
 
 - The API client, login and log checks now come from `@flightassistant/client`. Commands and output are unchanged.
