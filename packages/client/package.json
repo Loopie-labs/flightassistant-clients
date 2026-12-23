@@ -1,6 +1,6 @@
 {
   "name": "@flightassistant/client",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Typed FlightAssistant API client, with saved credentials, browser login and PX4 ULog checks.",
   "type": "module",
   "main": "./dist/index.js",

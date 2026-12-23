@@ -75,7 +75,7 @@ import {
   readBaselineRegistry,
   resolveBaselineTag,
 } from "./baselines.js";
-import { inspectMcapFile, prepareCompanionForUpload, type PreparedCompanionUpload } from "./companion.js";
+import { inspectMcapFile, prepareCompanionForUpload, type PreparedCompanionUpload } from "@flightassistant/client";
 import {
   formatFindingsOnly,
   formatHumanReport,

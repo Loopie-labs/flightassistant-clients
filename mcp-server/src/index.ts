@@ -1,2 +1,2 @@
-export { analyzeLocalLog, createBridge, hostedTransport, resolveMcpUrl } from "./bridge.js";
+export { createBridge, hostedTransport, resolveMcpUrl, uploadLocalLog } from "./bridge.js";
 export { PACKAGE_VERSION } from "./version.js";

@@ -2,6 +2,8 @@
  * Local PX4 ULog file validation (existence, size <= 512 MB, ULog magic bytes).
  */
 
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { open, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
@@ -83,4 +85,11 @@ export async function validateLocalULogFile(
     resolvedPath,
     sizeBytes: info.size,
   };
+}
+
+/** The file's fingerprint, read in pieces because logs can be large. */
+export async function sha256OfFile(filePath: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(filePath)) hash.update(chunk as Buffer);
+  return hash.digest("hex");
 }

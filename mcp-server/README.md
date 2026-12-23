@@ -69,15 +69,14 @@ what it needs. The ones people mention most:
 
 | Tool | What it does |
 | --- | --- |
-| `analyze_local_log` | Analyze a `.ulg` on your disk or SD card and return the full report. *(only with this package)* |
-| `get_flight_report` | Verdict and ranked findings for a flight already on your account. |
+| `upload_local_log` | Upload a `.ulg` from your disk or SD card, wait until it is processed and return what was measured. *(only with this package)* |
+| `flight_facts` | What was measured on a flight: phases, failsafes, limits passed, settings that differ from the defaults. |
+| `query_telemetry` | Statistics or samples of any logged field, for any part of the flight. |
 | `plot` | Render a PNG of a built-in view or any logged fields. |
-| `fleet_health` / `vehicle_health` | Each vehicle compared with its own flight history: drifting motors, aging packs, vibration, with plain-language alerts. |
-| `log_maintenance` | Record work done on a vehicle so its baselines restart. |
-| `rename_flight` | Rename a flight label. |
+| `vehicles` | Each vehicle compared with its own flight history: motors, packs, vibration. |
 
 This package connects your editor to the hosted server at `https://mcp.flightassistant.app/mcp`. The tools come from
-there, so you always have the current ones, and this package adds `analyze_local_log`, which needs access to your disk.
+there, so you always have the current ones, and this package adds `upload_local_log`, which needs access to your disk.
 
 ### What the tools can change
 
@@ -85,8 +84,8 @@ Most tools only read. These don't, and your agent should use them only when you 
 
 | Tool | Effect |
 | --- | --- |
-| `analyze_local_log`, `upload_flight_from_url`, `get_upload_url`, `process_flight` | **Send** a `.ulg` flight log to your FlightAssistant account and start analysis. |
-| `rename_flight`, `log_maintenance`, `rate_finding` | **Change** a flight label, a vehicle's maintenance history and baselines, or your feedback on a finding. |
+| `upload_local_log`, `upload_flight` | **Send** a `.ulg` flight log to your FlightAssistant account and start processing it. |
+| The investigation tools | **Save** your agent's investigation of a flight, with its evidence and verdict, in your account. |
 
 No tool can share, publish or delete anything.
 
@@ -271,7 +270,7 @@ key was revoked, run `setup` again.
 **"Could not be parsed as a PX4 ULog."** Only PX4 `.ulg` files are supported. ArduPilot `.bin` and `.tlog`
 files aren't.
 
-**Processing timed out.** Large logs can take longer. Ask your agent to retry with a longer timeout, up to 600 seconds.
+**The log is still being processed.** Large logs can take longer. Ask your agent to try again; the log is not uploaded twice.
 
 **`npx` errors about the Node version.** Run `node -v`. FlightAssistant needs Node.js 20 or newer.
 
@@ -290,6 +289,14 @@ files aren't.
 ---
 
 ## Release notes
+
+### 0.4.0
+
+- **Breaking:** `analyze_local_log` is now `upload_local_log`, because it uploads the log to your account. It returns
+  what was measured (`flight_facts`) instead of the full report, so your agent works out the cause from the evidence.
+- New: `companion_path` adds a ROS 2 bag or `.jsonl` log from the companion computer.
+- A log you already uploaded with this tool is not uploaded again.
+- When processing takes longer than the timeout, you get the flight ID instead of an error.
 
 ### 0.3.0
 
