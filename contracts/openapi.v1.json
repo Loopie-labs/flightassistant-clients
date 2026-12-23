@@ -1758,6 +1758,61 @@
         "title": "DeleteFlightResponse",
         "type": "object"
       },
+      "EarlierProblem": {
+        "description": "A confirmed problem of an earlier flight (`flight_id`), and what this flight says about it.",
+        "properties": {
+          "cause": {
+            "title": "Cause",
+            "type": "string"
+          },
+          "flight_id": {
+            "title": "Flight Id",
+            "type": "string"
+          },
+          "flight_name": {
+            "title": "Flight Name",
+            "type": "string"
+          },
+          "signs": {
+            "items": {
+              "$ref": "#/components/schemas/FixSign"
+            },
+            "title": "Signs",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "fixed",
+              "still_there",
+              "change_not_made",
+              "not_tested"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why nothing was compared.",
+            "title": "Why"
+          }
+        },
+        "required": [
+          "flight_id",
+          "flight_name",
+          "status",
+          "signs",
+          "cause"
+        ],
+        "title": "EarlierProblem",
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -1919,6 +1974,126 @@
           }
         },
         "title": "FindingsRanking",
+        "type": "object"
+      },
+      "FixCheck": {
+        "properties": {
+          "flight_id": {
+            "title": "Flight Id",
+            "type": "string"
+          },
+          "flight_name": {
+            "title": "Flight Name",
+            "type": "string"
+          },
+          "signs": {
+            "items": {
+              "$ref": "#/components/schemas/FixSign"
+            },
+            "title": "Signs",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "fixed",
+              "still_there",
+              "change_not_made",
+              "not_tested"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why nothing was compared.",
+            "title": "Why"
+          }
+        },
+        "required": [
+          "flight_id",
+          "flight_name",
+          "status",
+          "signs"
+        ],
+        "title": "FixCheck",
+        "type": "object"
+      },
+      "FixSign": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same measurement on the flight with the problem.",
+            "title": "Before"
+          },
+          "expectation": {
+            "description": "What a flight without the problem shows.",
+            "title": "Expectation",
+            "type": "string"
+          },
+          "measured": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured"
+          },
+          "outcome": {
+            "enum": [
+              "met",
+              "not_met",
+              "not_tested"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "stat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What `measured` is: a statistic, `parameter` or `message` (a count).",
+            "title": "Stat"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the flight could not show it.",
+            "title": "Why"
+          }
+        },
+        "required": [
+          "expectation",
+          "outcome"
+        ],
+        "title": "FixSign",
         "type": "object"
       },
       "FleetDigestResponse": {
@@ -2936,6 +3111,14 @@
             "title": "Id",
             "type": "string"
           },
+          "later_flights": {
+            "description": "For an accepted verdict: what later flights of the same vehicle showed, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/FixCheck"
+            },
+            "title": "Later Flights",
+            "type": "array"
+          },
           "review": {
             "anyOf": [
               {
@@ -3003,6 +3186,14 @@
               "$ref": "#/components/schemas/FlightVerdict"
             },
             "title": "Data",
+            "type": "array"
+          },
+          "earlier_problems": {
+            "description": "Confirmed problems of earlier flights of this vehicle, checked on this flight.",
+            "items": {
+              "$ref": "#/components/schemas/EarlierProblem"
+            },
+            "title": "Earlier Problems",
             "type": "array"
           },
           "flight_id": {
