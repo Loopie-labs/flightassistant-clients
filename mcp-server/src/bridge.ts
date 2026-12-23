@@ -2,11 +2,18 @@
  * Connects a local editor to the hosted FlightAssistant MCP server.
  *
  * Tools, prompts, resources and instructions all come from the hosted server.
- * This process adds one tool, `analyze_local_log`, because only it can read
+ * This process adds one tool, `upload_local_log`, because only it can read
  * files on this machine.
  */
 
-import { ApiError, FlightAssistantClient, ULogValidationError, validateLocalULogFile } from "@flightassistant/client";
+import {
+  ApiError,
+  FlightAssistantClient,
+  prepareCompanionForUpload,
+  sha256OfFile,
+  ULogValidationError,
+  validateLocalULogFile,
+} from "@flightassistant/client";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -30,22 +37,28 @@ export const DEFAULT_MCP_URL = "https://mcp.flightassistant.app/mcp";
 
 // Longer than the longest wait a tool accepts (600 s).
 const TOOL_TIMEOUT_MS = 11 * 60 * 1000;
-const DEFAULT_ANALYSIS_TIMEOUT_S = 180;
+const DEFAULT_WAIT_S = 180;
 
-const ANALYZE_LOCAL_LOG: Tool = {
-  name: "analyze_local_log",
+const UPLOAD_LOCAL_LOG: Tool = {
+  name: "upload_local_log",
   description:
-    "Check a PX4 .ulg file on this computer (up to 512 MB), upload it to the user's FlightAssistant account, wait for the analysis and return the full flight report.",
+    "Upload a PX4 .ulg file from this computer (up to 512 MB) to the user's FlightAssistant account, wait until it is processed and return its flight_id and what flight_facts measured. A log that was uploaded with this tool before is not uploaded again.",
   inputSchema: {
     type: "object",
     properties: {
       path: { type: "string", minLength: 1, description: "Path to a local .ulg file." },
+      companion_path: {
+        type: "string",
+        minLength: 1,
+        description:
+          "Optional log of the same flight from the companion computer: a ROS 2 bag (.mcap or .db3) or .jsonl. Camera and other bulk topics are left out of the upload.",
+      },
       timeout_s: {
         type: "integer",
         minimum: 10,
         maximum: 600,
-        default: DEFAULT_ANALYSIS_TIMEOUT_S,
-        description: "Maximum seconds to wait for the analysis.",
+        default: DEFAULT_WAIT_S,
+        description: "Maximum seconds to wait for processing.",
       },
     },
     required: ["path"],
@@ -62,29 +75,59 @@ export function resolveMcpUrl(apiUrl: string, explicit?: string): string {
 
 type Report = (progress: number, message: string) => void;
 
-export async function analyzeLocalLog(api: FlightAssistantClient, args: Record<string, unknown>, report: Report): Promise<CallToolResult> {
+type RunHosted = (name: string, args: Record<string, unknown>) => Promise<CallToolResult>;
+
+export async function uploadLocalLog(
+  api: FlightAssistantClient,
+  runHosted: RunHosted,
+  args: Record<string, unknown>,
+  report: Report
+): Promise<CallToolResult> {
   if (typeof args.path !== "string" || !args.path) {
     throw new Error("`path` is required.");
   }
-  const seconds = Number(args.timeout_s ?? DEFAULT_ANALYSIS_TIMEOUT_S);
+  if (args.companion_path !== undefined && (typeof args.companion_path !== "string" || !args.companion_path)) {
+    throw new Error("`companion_path` must be a path.");
+  }
+  const seconds = Number(args.timeout_s ?? DEFAULT_WAIT_S);
   if (!(seconds >= 10 && seconds <= 600)) {
     throw new Error("`timeout_s` must be between 10 and 600.");
   }
   report(5, "Checking the log...");
   const file = await validateLocalULogFile(args.path);
-  report(15, `Uploading ${file.resolvedPath}...`);
-  const uploaded = await api.uploadLocalFile(file.resolvedPath, file.sizeBytes);
-  let polls = 0;
-  const flight =
-    uploaded.status === "ready"
-      ? uploaded
-      : await api.waitForFlightReady(uploaded.id, {
+  // Prepared first, so a companion log that cannot be used is reported before anything is uploaded.
+  const companion = args.companion_path ? await prepareCompanionForUpload(args.companion_path) : undefined;
+  try {
+    report(15, `Uploading ${file.resolvedPath}...`);
+    const uploaded = await api.uploadLocalFile(file.resolvedPath, file.sizeBytes, await sha256OfFile(file.resolvedPath));
+    const flight = { flight_id: uploaded.id, filename: uploaded.filename };
+    if (uploaded.status !== "ready") {
+      let polls = 0;
+      try {
+        await api.waitForFlightReady(uploaded.id, {
           timeoutMs: seconds * 1000,
-          onPoll: ({ status }) => report(Math.min(90, 30 + 5 * polls++), `Analyzing (${status})...`),
+          onPoll: ({ status }) => report(Math.min(85, 30 + 5 * polls++), `Processing (${status})...`),
         });
-  const { id, filename, status, duration_seconds = null } = flight;
-  const result = { flight: { id, filename, status, duration_seconds }, report: await api.getFlightReport(id) };
-  return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      } catch (err) {
+        if (!(err instanceof ApiError && err.code === "processing_timeout")) throw err;
+        const next = "The log is uploaded and still being processed. Call upload_local_log again with the same arguments; it will not be uploaded twice.";
+        return { content: [{ type: "text", text: JSON.stringify({ ...flight, status: "processing", next }) }] };
+      }
+    }
+    if (companion) {
+      report(90, "Adding the companion log...");
+      try {
+        await api.attachCompanion(uploaded.id, companion.uploadPath, companion.uploadFilename);
+      } catch (err) {
+        throw new Error(`The flight is ready as ${uploaded.id}, but its companion log could not be added. ${describeError(err)}`);
+      }
+    }
+    report(95, "Reading the facts...");
+    const facts = await runHosted("flight_facts", { flight_id: uploaded.id });
+    return { ...facts, content: [{ type: "text", text: JSON.stringify({ ...flight, status: "ready" }) }, ...facts.content] };
+  } finally {
+    await companion?.cleanup();
+  }
 }
 
 function describeError(err: unknown): string {
@@ -129,8 +172,8 @@ export async function createBridge({ api, remote }: BridgeOptions): Promise<Serv
 
   server.setRequestHandler(ListToolsRequestSchema, async ({ params }) => {
     const { tools, nextCursor } = await hosted.listTools(params);
-    const forwarded = tools.filter((tool) => tool.name !== ANALYZE_LOCAL_LOG.name);
-    return { tools: params?.cursor ? forwarded : [ANALYZE_LOCAL_LOG, ...forwarded], nextCursor };
+    const forwarded = tools.filter((tool) => tool.name !== UPLOAD_LOCAL_LOG.name);
+    return { tools: params?.cursor ? forwarded : [UPLOAD_LOCAL_LOG, ...forwarded], nextCursor };
   });
 
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
@@ -141,9 +184,16 @@ export async function createBridge({ api, remote }: BridgeOptions): Promise<Serv
         .sendNotification({ method: "notifications/progress", params: { progressToken, ...progress } })
         .catch(() => {}); // progress is optional, the call goes on without it
     };
-    if (params.name === ANALYZE_LOCAL_LOG.name) {
+    if (params.name === UPLOAD_LOCAL_LOG.name) {
       try {
-        return await analyzeLocalLog(api, params.arguments ?? {}, (progress, message) => notify({ progress, total: 100, message }));
+        const runHosted: RunHosted = async (name, args) =>
+          (await hosted.callTool({ name, arguments: args }, CallToolResultSchema, {
+            signal: extra.signal,
+            timeout: TOOL_TIMEOUT_MS,
+          })) as CallToolResult;
+        return await uploadLocalLog(api, runHosted, params.arguments ?? {}, (progress, message) =>
+          notify({ progress, total: 100, message })
+        );
       } catch (err) {
         return { isError: true, content: [{ type: "text" as const, text: describeError(err) }] };
       }

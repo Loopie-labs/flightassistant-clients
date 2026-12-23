@@ -3,7 +3,6 @@ export * from "@flightassistant/client";
 export * from "./args.js";
 export * from "./baselines.js";
 export * from "./cli.js";
-export * from "./companion.js";
 export * from "./completions.js";
 export * from "./report-filter.js";
 export * from "./report-format.js";

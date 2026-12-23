@@ -28,5 +28,5 @@ Combine the `fa` CLI (fast shell/batch/CI operations) with FlightAssistant MCP t
    ```
 
 ## When to Use MCP Tools
-- Use MCP when you need interactive multi-step forensics (`failure_timeline`, `correlate_events`, `window_inspector`, `signal_anomaly_scan`, `static_parameter_search`) or `plot` (which returns the PNG image directly into your context so you can visually inspect oscillations, saturation, or EKF innovations).
+- Use MCP to find out why something happened: start with `flight_facts` and follow the server's instructions. `plot` returns the image directly into your context.
 - `fa` and `@flightassistant/mcp` share `~/.flightassistant/config.json`, so `fa login` authenticates both.

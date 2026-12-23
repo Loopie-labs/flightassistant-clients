@@ -52,7 +52,7 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "@flightassistant/client": "^0.2.0"
+    "@flightassistant/client": "^0.2.1"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

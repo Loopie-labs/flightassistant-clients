@@ -1,12 +1,13 @@
 ---
 name: tuning-audit
-description: Audit PX4 vibration, control, estimator, and parameter tuning on a ready flight using FlightAssistant MCP tools.
+description: Audit PX4 vibration, control, estimator, and parameter tuning on a flight using FlightAssistant MCP tools.
 ---
 
-# PX4 Tuning & Health Audit
+# PX4 Tuning Audit
 
-1. Call `get_flight_report` and `param_intelligence` for the target `flight_id`.
-2. Run `signal_anomaly_scan` (`aspect: "all"`, `armed_only: true`) to detect vibration, control, or estimator outliers and step-shifts.
-3. Use `topic_stats` on key topics (e.g. `vehicle_attitude_setpoint`, `vehicle_rates_setpoint`, `sensor_gyro`, `battery_status`) to quantify p50/p95 behavior.
-4. Call `plot` to render relevant recipes or custom topic traces.
-5. Ground any parameter tuning recommendations in `static_parameter_search`.
+1. Call `flight_facts` for the flight. If the log is still on this computer, `upload_local_log` uploads it and returns the same facts.
+2. Call `control_analysis` for how well the vehicle followed its rate and attitude setpoints, and `parameters` for the settings that differ from the defaults.
+3. Check what stands out with `query_telemetry` (find fields with `list_topics`) and `plot`.
+4. Recommend a parameter change only when a measurement supports it. Name the parameter, its current value, the measurement, and what to look for on the next flight.
+
+The server's instructions describe the current tools and the rules for evidence. Where they differ from this skill, follow the server.
