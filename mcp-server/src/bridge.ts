@@ -51,7 +51,7 @@ const UPLOAD_LOCAL_LOG: Tool = {
         type: "string",
         minLength: 1,
         description:
-          "Optional log of the same flight from the companion computer: a ROS 2 bag (.mcap or .db3) or .jsonl. Camera and other bulk topics are left out of the upload.",
+          "Optional log of the same flight from the companion computer: a ROS 2 bag (.mcap or .db3) or .jsonl. Every topic is uploaded except camera, lidar and other bulk ones.",
       },
       timeout_s: {
         type: "integer",

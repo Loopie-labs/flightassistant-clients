@@ -869,7 +869,8 @@ Examples:
   fa companion attach <flight_id> <bag.mcap|bag.db3|log.jsonl> [--topics a,b] [--json]
 
 Strip camera images, point clouds, and bulk sensors locally from companion bags
-without uploading raw bags or installing heavy dependencies.
+without uploading raw bags or installing heavy dependencies. Every other topic is
+kept, smallest first, up to 100 MB. Use --topics to upload only the ones you name.
 
 Examples:
   fa companion prepare flight.mcap --inspect

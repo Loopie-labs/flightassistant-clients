@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0
+
+- `fa companion` and `fa analyze --companion` now upload every topic of the bag except camera, lidar and other bulk ones, smallest first, up to 100 MB. Before, only the topics that the fixed checks read were kept, so a planner's state or a custom message was lost. Use `--inspect` to see what would be kept, and `--topics` to upload only the ones you name.
+
 ## 1.6.0
 
 - Removed `fa feedback`: the API no longer has finding ratings. Accept or reject a verdict on the flight page in the web app instead.

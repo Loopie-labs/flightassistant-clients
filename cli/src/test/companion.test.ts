@@ -315,7 +315,11 @@ describe("zero-dep companion inspector, stripper & V2 workflow", () => {
     assert.equal(classifyMcapTopic("/hires_front", "px4_msgs/msg/Something").keep, false);
     assert.equal(classifyMcapTopic("/qvio", "geometry_msgs/msg/PoseStamped").keep, true);
     assert.equal(classifyMcapTopic("/cmd_vel", "geometry_msgs/msg/Twist").profile, "nav2");
-    assert.equal(classifyMcapTopic("/arbitrary/debug_float", "std_msgs/msg/Float64").keep, false);
+    assert.deepEqual(classifyMcapTopic("/planner/solve_time", "std_msgs/msg/Float64"), { keep: true, reason: "other_topic" });
+    // The server refuses a bag that holds one of these.
+    for (const type of ["ffmpeg_image_transport_msgs/msg/FFMPEGPacket", "livox_ros_driver2/msg/CustomMsg", "ouster_sensor_msgs/msg/PacketMsg"]) {
+      assert.equal(classifyMcapTopic("/front", type).keep, false);
+    }
   });
 
   it("inspects and strips indexed zstd MCAPs without bulk sensors", async () => {
@@ -380,6 +384,48 @@ describe("zero-dep companion inspector, stripper & V2 workflow", () => {
         ["/rosout", 1],
       ]
     );
+  });
+
+  it("keeps other topics smallest first while there is room, and always those a check reads", async () => {
+    const file = async (name: string, bigMessage: number) => {
+      const path = join(tempDir, name);
+      const messages: Buffer[] = [];
+      for (let i = 0; i < 20; i++) {
+        messages.push(encMsg(0, i, BigInt(i), Buffer.alloc(100)));
+        messages.push(encMsg(1, i, BigInt(i), Buffer.alloc(10)));
+        messages.push(encMsg(2, i, BigInt(i), Buffer.alloc(bigMessage)));
+      }
+      const start = Buffer.concat([
+        MCAP_MAGIC,
+        encRec(1, Buffer.concat([encStr("ros2"), encStr("test-writer")])),
+        encSchema(1, "px4_msgs/msg/VehicleLocalPosition"),
+        encSchema(2, "my_msgs/msg/State"),
+        encChannel(0, 1, "/fmu/out/vehicle_local_position"),
+        encChannel(1, 2, "/planner/state"),
+        encChannel(2, 2, "/planner/everything"),
+      ]);
+      const chunk = encChunk(Buffer.concat(messages), 0n, 20n, false).record;
+      const end = Buffer.concat([encRec(15, Buffer.alloc(4)), encRec(2, Buffer.alloc(20)), MCAP_MAGIC]);
+      await writeFile(path, Buffer.concat([start, chunk, end]));
+      return path;
+    };
+    const kept = async (path: string, options: { maxBytes?: number; selectedTopics?: string[] }) => {
+      const result = await stripMcapFile(path, join(tempDir, "room_slim.mcap"), options);
+      return [result.keptTopics.map((t) => t.topic), result.skippedTopics.map((t) => [t.topic, t.reason])];
+    };
+    const [position, state, everything] = ["/fmu/out/vehicle_local_position", "/planner/state", "/planner/everything"];
+
+    const small = await file("room.mcap", 1000);
+    assert.deepEqual(await kept(small, {}), [[position, everything, state], []]);
+    assert.deepEqual(await kept(small, { maxBytes: 12_000 }), [[position, state], [[everything, "too_large"]]]);
+    // A topic the user names goes in without asking for room.
+    assert.deepEqual((await kept(small, { selectedTopics: [everything] }))[0], [everything]);
+
+    const large = await file("large.mcap", 256 * 1024 + 1);
+    assert.deepEqual(await kept(large, {}), [[position, state], [[everything, "too_large"]]]);
+    const prepared = await prepareCompanionForUpload(large);
+    assert.deepEqual(prepared.stripStats?.keptTopics.map((t) => t.topic), [position, state]);
+    await prepared.cleanup();
   });
 
   it("prepares .mcap and .jsonl companions and cleans up temporary artifacts", async () => {
