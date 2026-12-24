@@ -290,6 +290,11 @@ files aren't.
 
 ## Release notes
 
+### 0.5.0
+
+- `companion_path` now uploads every topic of the bag except camera, lidar and other bulk ones, smallest first, up to
+  100 MB. Before, only the topics that the fixed checks read were kept.
+
 ### 0.4.0
 
 - **Breaking:** `analyze_local_log` is now `upload_local_log`, because it uploads the log to your account. It returns

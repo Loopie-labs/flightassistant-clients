@@ -901,7 +901,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           lines.push(`Size:        ${(inspection.originalSizeBytes / (1024 * 1024)).toFixed(2)} MB`);
           lines.push(`Stack:       ${inspection.stackProfile}${inspection.hasZstd ? " (zstd compressed)" : ""}`);
           lines.push("");
-          lines.push(`Kept boundary topics (${inspection.keptTopics.length}):`);
+          lines.push(`Kept topics (${inspection.keptTopics.length}):`);
           if (inspection.keptTopics.length === 0) {
             lines.push("  (none)");
           } else {
@@ -914,7 +914,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             );
           }
           lines.push("");
-          lines.push(`Skipped bulk/non-boundary topics (${inspection.skippedTopics.length}):`);
+          lines.push(`Skipped camera, lidar and other bulk topics (${inspection.skippedTopics.length}):`);
           if (inspection.skippedTopics.length === 0) {
             lines.push("  (none)");
           } else {

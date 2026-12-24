@@ -5,6 +5,9 @@
  * Reads only the MCAP footer/summary and non-bulk chunks via positional file I/O
  * so multi-gigabyte camera/LiDAR bags are slimmed locally without loading bulk
  * sensor payloads into RAM or uploading them.
+ *
+ * Topics the fixed checks read always go in. Every other topic (a planner's state,
+ * /tf, custom messages) goes in while there is room, smallest first.
  */
 
 import { execFile } from "node:child_process";
@@ -50,7 +53,23 @@ const BULK_SKIP_TOKENS = [
   "occupancygrid",
   "polygonmesh",
   "camerainfo",
+  // Packets of a sensor or a video stream, each small enough to pass the size limit.
+  // The server refuses a bag that holds one.
+  "ffmpegpacket",
+  "theora",
+  "compressedvideo",
+  "livox",
+  "velodyne",
+  "ouster",
+  "eventarray",
+  "eventpacket",
+  "audiodata",
 ];
+
+const OTHER_TOPIC = "other_topic";
+// The server does not keep larger messages of these topics either.
+const MAX_OTHER_MESSAGE_BYTES = 256 * 1024;
+const MESSAGE_HEADER_BYTES = 22;
 
 const VOXL_BULK_TOPIC_PATTERNS = [
   /(?:^|\/)qvio_overlay(?:$|\/)/,
@@ -187,7 +206,7 @@ export function classifyMcapTopic(
   if (ALLOWED_EXACT_TYPES.has(baseType) && /(vio|vision|odom|visual|setpoint|pose)/.test(tLow)) {
     return { keep: true, reason: "autonomy_pose_or_setpoint", profile: "ros2" };
   }
-  return { keep: false, reason: "not_in_boundary_allowlist" };
+  return { keep: true, reason: OTHER_TOPIC };
 }
 
 // --- Zero-dep CRC32 (uses zlib.crc32 on Node >=22.2, pure-TS table fallback on Node 20) ---
@@ -853,6 +872,83 @@ export async function inspectMcapFile(filePath: string): Promise<McapInspectionR
   }
 }
 
+/** Calls `visit` with the channel and payload size of each message in the chunks that hold a wanted channel. */
+async function visitMessageSizes(
+  fh: FileHandle,
+  state: McapIndexState,
+  wanted: Set<number>,
+  visit: (channelId: number, size: number) => void
+): Promise<void> {
+  const visitChunk = async (payloadOffset: bigint, length: number) => {
+    const chunk = parseChunkPayload(await readExactAt(fh, payloadOffset, length));
+    const records = await decompressChunkRecords(chunk.compression, chunk.records);
+    let pos = 0;
+    while (pos + 9 <= records.byteLength) {
+      const opcode = records.readUInt8(pos);
+      const len = Number(records.readBigUInt64LE(pos + 1));
+      pos += 9;
+      if (pos + len > records.byteLength) break;
+      if (opcode === Opcode.MESSAGE) visit(records.readUInt16LE(pos), len - MESSAGE_HEADER_BYTES);
+      pos += len;
+    }
+  };
+
+  if (!state.unindexedScanNeeded && state.chunkIndexes.length > 0) {
+    for (const ci of state.chunkIndexes) {
+      const channels = Array.from(ci.messageIndexOffsets.keys());
+      if (channels.length > 0 && !channels.some((cid) => wanted.has(cid))) continue;
+      const rec = await readSequentialRecordHeader(fh, ci.chunkStartOffset, ci.chunkStartOffset + ci.chunkLength);
+      if (rec && rec.opcode === Opcode.CHUNK) await visitChunk(rec.payloadOffset, rec.length);
+    }
+    return;
+  }
+  const dataEnd = state.summaryStart > 0n ? state.summaryStart : BigInt(state.fileSize - FOOTER_TAIL_BYTES);
+  let cursor = BigInt(MCAP_MAGIC.length);
+  while (cursor < dataEnd) {
+    const rec = await readSequentialRecordHeader(fh, cursor, dataEnd);
+    if (!rec || rec.opcode === Opcode.DATA_END) break;
+    cursor = rec.nextOffset;
+    if (rec.opcode === Opcode.MESSAGE && rec.length >= MESSAGE_HEADER_BYTES) {
+      visit((await readExactAt(fh, rec.payloadOffset, 2)).readUInt16LE(0), rec.length - MESSAGE_HEADER_BYTES);
+    } else if (rec.opcode === Opcode.CHUNK) {
+      await visitChunk(rec.payloadOffset, rec.length);
+    }
+  }
+}
+
+/** The topics no fixed check reads that do not fit next to the ones a check does, or whose messages are large. */
+async function topicsWithoutRoom(fh: FileHandle, state: McapIndexState, roomBytes: number): Promise<Set<string>> {
+  const always = new Set<string>();
+  const others = new Set<string>();
+  const wanted = new Set<number>();
+  for (const [channelId, ch] of state.channels) {
+    const { keep, reason } = classifyMcapTopic(ch.topic, state.schemas.get(ch.schemaId)?.name ?? "unknown");
+    if (!keep) continue;
+    wanted.add(channelId);
+    (reason === OTHER_TOPIC ? others : always).add(ch.topic);
+  }
+  // When the whole bag fits, there is no need to read it twice. The server leaves large messages out itself.
+  const everything = state.chunkIndexes.reduce((sum, ci) => sum + Number(ci.uncompressedSize), 0);
+  if (others.size === 0 || (state.chunkIndexes.length > 0 && everything <= roomBytes)) return new Set();
+
+  const sizes = new Map<string, number>();
+  const left = new Set<string>();
+  await visitMessageSizes(fh, state, wanted, (channelId, size) => {
+    const topic = wanted.has(channelId) ? state.channels.get(channelId)?.topic : undefined;
+    if (topic === undefined) return;
+    sizes.set(topic, (sizes.get(topic) ?? 0) + size + MESSAGE_HEADER_BYTES + 9);
+    if (others.has(topic) && size > MAX_OTHER_MESSAGE_BYTES) left.add(topic);
+  });
+  const sizeOf = (topic: string) => sizes.get(topic) ?? 0;
+  let room = roomBytes;
+  for (const topic of always) room -= sizeOf(topic);
+  for (const topic of Array.from(others).filter((t) => !left.has(t)).sort((a, b) => sizeOf(a) - sizeOf(b))) {
+    if (sizeOf(topic) <= room) room -= sizeOf(topic);
+    else left.add(topic);
+  }
+  return left;
+}
+
 export async function stripMcapFile(
   inputPath: string,
   outputPath: string,
@@ -872,6 +968,9 @@ export async function stripMcapFile(
     const state = await loadMcapIndex(fh, info.size);
     const { stackProfile } = summarizeTopics(state);
 
+    // Topics the user names go in whatever their size, up to the limit of the whole file.
+    const noRoom = allowSet ? new Set<string>() : await topicsWithoutRoom(fh, state, 0.85 * maxBytes);
+
     const keepOldChannelIds = new Set<number>();
     for (const [channelId, ch] of state.channels) {
       const schema = ch.schemaId ? state.schemas.get(ch.schemaId) : undefined;
@@ -879,12 +978,14 @@ export async function stripMcapFile(
       const count = Number(state.channelCounts.get(channelId) ?? 0n);
       const isBulk = isBulkSensorTopic(ch.topic, msgType);
       const classified = classifyMcapTopic(ch.topic, msgType);
-      const keep = allowSet ? allowSet.has(ch.topic) && !isBulk : classified.keep;
+      const keep = allowSet ? allowSet.has(ch.topic) && !isBulk : classified.keep && !noRoom.has(ch.topic);
       const reason = isBulk
         ? "bulk_sensor_type"
         : allowSet && !allowSet.has(ch.topic)
           ? "deselected"
-          : classified.reason;
+          : noRoom.has(ch.topic)
+            ? "too_large"
+            : classified.reason;
 
       const targetMap = keep ? keptTopicsMap : skippedTopicsMap;
       const existing = targetMap.get(ch.topic);
@@ -1317,11 +1418,10 @@ export async function prepareCompanionForUpload(
   }
 
   const inspection = await inspectMcapFile(mcapSourcePath);
-  const selectedTopics = options.selectedTopics ?? inspection.keptTopics.map((t) => t.topic);
-  if (selectedTopics.length === 0) {
+  if ((options.selectedTopics ?? inspection.keptTopics).length === 0) {
     if (tempDir) await rm(tempDir, { recursive: true, force: true });
     throw new Error(
-      `No boundary topics found in '${basename(mcapSourcePath)}' (skipped ${inspection.skippedTopics.length} non-boundary/bulk topics). ` +
+      `No usable topics found in '${basename(mcapSourcePath)}' (skipped ${inspection.skippedTopics.length} camera, lidar and other bulk topics). ` +
         `Pass --topics /topic1,/topic2 to select topics explicitly.`
     );
   }
@@ -1332,7 +1432,9 @@ export async function prepareCompanionForUpload(
     : join(await ensureTempDir(), `${baseName}_slim_${randomUUID().slice(0, 8)}.mcap`);
 
   try {
-    const stripStats = await stripMcapFile(mcapSourcePath, slimOutPath, { selectedTopics });
+    const stripStats = await stripMcapFile(mcapSourcePath, slimOutPath, {
+      selectedTopics: options.selectedTopics,
+    });
     const origSizeBytes = st.isDirectory() ? inspection.originalSizeBytes : st.size;
     const origMb = (origSizeBytes / (1024 * 1024)).toFixed(2);
     const slimMb = (stripStats.slimSizeBytes / (1024 * 1024)).toFixed(2);
@@ -1343,7 +1445,7 @@ export async function prepareCompanionForUpload(
       originalSizeBytes: origSizeBytes,
       uploadSizeBytes: stripStats.slimSizeBytes,
       summaryText:
-        `Prepared slim MCAP: ${stripStats.keptTopics.length} boundary topic(s), ` +
+        `Prepared slim MCAP: ${stripStats.keptTopics.length} topic(s) kept, ` +
         `${stripStats.skippedTopics.length} stripped (${origMb} MB -> ${slimMb} MB)`,
       inspection,
       stripStats,
