@@ -126,6 +126,31 @@
         "title": "AccountUsage",
         "type": "object"
       },
+      "AddMemory": {
+        "properties": {
+          "about": {
+            "description": "`task`: this flight's. `normal`: the vehicle's.",
+            "enum": [
+              "task",
+              "normal"
+            ],
+            "title": "About",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "about",
+          "text"
+        ],
+        "title": "AddMemory",
+        "type": "object"
+      },
       "AssignVehicleRequest": {
         "properties": {
           "vehicle_id": {
@@ -660,6 +685,21 @@
             "description": "paired, unpaired, partial, or disabled.",
             "title": "Pairing Status"
           },
+          "program_logs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProgramLog"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text logs of the user's own programs that were added to the flight.",
+            "title": "Program Logs"
+          },
           "status": {
             "anyOf": [
               {
@@ -754,7 +794,7 @@
             "type": "string"
           },
           "headline": {
-            "description": "For example `1 fixed, 1 still there, 1 not tested`.",
+            "description": "For example `1 not seen again, 1 seen again, 1 not tested`.",
             "title": "Headline",
             "type": "string"
           },
@@ -783,7 +823,7 @@
             "type": "object"
           },
           "problems": {
-            "description": "Every problem of either flight with its `verdict` (`fixed`, `improved`, `unchanged`, `worse`, `new` or `not_tested`) and the `reason` for it.",
+            "description": "Everything the checks reported in either flight, with its `verdict` (`fixed`: not seen again, `unchanged`: seen in both, `new` or `not_tested`) and the `reason` for it. With `own_limit` it rests on a limit we picked, not on one from PX4 or the vehicle's settings.",
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -2751,6 +2791,50 @@
         "title": "FlightList",
         "type": "object"
       },
+      "FlightMemory": {
+        "properties": {
+          "flight_id": {
+            "title": "Flight Id",
+            "type": "string"
+          },
+          "normal": {
+            "description": "What is normal for the vehicle.",
+            "items": {
+              "$ref": "#/components/schemas/MemoryNote"
+            },
+            "title": "Normal",
+            "type": "array"
+          },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryNote"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the flight was meant to do."
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          }
+        },
+        "required": [
+          "flight_id",
+          "normal"
+        ],
+        "title": "FlightMemory",
+        "type": "object"
+      },
       "FlightReport": {
         "properties": {
           "analyzer_version": {
@@ -3058,6 +3142,14 @@
             "description": "The cause the user gave when rejecting it.",
             "title": "Actual Cause"
           },
+          "after_fix": {
+            "description": "What a flight without the problem shows. Checked on later flights.",
+            "items": {
+              "type": "string"
+            },
+            "title": "After Fix",
+            "type": "array"
+          },
           "causes": {
             "items": {
               "$ref": "#/components/schemas/VerdictCause"
@@ -3069,6 +3161,7 @@
             "enum": [
               "cause_found",
               "no_problem",
+              "unusual",
               "not_enough_data"
             ],
             "title": "Conclusion",
@@ -3151,6 +3244,18 @@
             ],
             "description": "`api`: an AI connected with an API key or over MCP.",
             "title": "Source"
+          },
+          "task_from_log": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the flight was meant to do, when the investigation read it in a log of the user's program.",
+            "title": "Task From Log"
           }
         },
         "required": [
@@ -3334,6 +3439,40 @@
         "title": "MaintenanceList",
         "type": "object"
       },
+      "MemoryNote": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "noted_by": {
+            "description": "`ai`: an AI passed on what the user said; not confirmed.",
+            "enum": [
+              "user",
+              "ai"
+            ],
+            "title": "Noted By",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "noted_by",
+          "created_at"
+        ],
+        "title": "MemoryNote",
+        "type": "object"
+      },
       "OpenInvestigation": {
         "properties": {
           "open_causes": {
@@ -3366,6 +3505,47 @@
           "open_causes"
         ],
         "title": "OpenInvestigation",
+        "type": "object"
+      },
+      "OtherFlight": {
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "flight_id": {
+            "title": "Flight Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The signal in that flight's log.",
+            "title": "Topic"
+          }
+        },
+        "required": [
+          "flight_id",
+          "name"
+        ],
+        "title": "OtherFlight",
         "type": "object"
       },
       "Plot": {
@@ -3501,6 +3681,106 @@
           }
         },
         "title": "PlotRequest",
+        "type": "object"
+      },
+      "ProgramLog": {
+        "properties": {
+          "clock": {
+            "description": "How its clock was matched to PX4's, or why it was not.",
+            "title": "Clock",
+            "type": "string"
+          },
+          "clock_matched": {
+            "title": "Clock Matched",
+            "type": "boolean"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "first_t_rel_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds since the flight log started, if the clock was matched.",
+            "title": "First T Rel S"
+          },
+          "format": {
+            "description": "ros, journald, docker, timestamped or no_time.",
+            "title": "Format",
+            "type": "string"
+          },
+          "incomplete": {
+            "default": false,
+            "title": "Incomplete",
+            "type": "boolean"
+          },
+          "last_t_rel_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last T Rel S"
+          },
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          },
+          "programs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Programs",
+            "type": "array"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lines that were kept.",
+            "title": "Rows"
+          },
+          "secrets_removed": {
+            "default": 0,
+            "description": "Lines from which a likely password, key or token was taken out.",
+            "title": "Secrets Removed",
+            "type": "integer"
+          },
+          "uncertainty_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How far off its times can be, in seconds.",
+            "title": "Uncertainty S"
+          }
+        },
+        "required": [
+          "file",
+          "format",
+          "lines",
+          "clock_matched",
+          "clock"
+        ],
+        "title": "ProgramLog",
         "type": "object"
       },
       "ReportSummary": {
@@ -3670,7 +3950,7 @@
             "title": "Matched"
           },
           "method": {
-            "description": "shared_message, timesync_status, cross_correlation, utc_anchor, or failed.",
+            "description": "shared_message, timesync_status, cross_correlation, flight_state, utc_anchor, or failed.",
             "title": "Method",
             "type": "string"
           },
@@ -3761,6 +4041,14 @@
           "flight_id": {
             "title": "Flight Id",
             "type": "string"
+          },
+          "notes": {
+            "description": "Which instance a plain topic name read, when there are several.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
           },
           "row_count": {
             "title": "Row Count",
@@ -4435,6 +4723,24 @@
             ],
             "title": "Analyzer Version"
           },
+          "conclusion": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cause_found",
+                  "no_problem",
+                  "unusual",
+                  "not_enough_data"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the investigation of this flight concluded; null when there is none to go by.",
+            "title": "Conclusion"
+          },
           "duration_seconds": {
             "anyOf": [
               {
@@ -4824,6 +5130,18 @@
             ],
             "title": "Field"
           },
+          "logged_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `message` of the user's own programs: the text that was logged, to search for in their code.",
+            "title": "Logged Text"
+          },
           "measured": {
             "anyOf": [
               {
@@ -4834,6 +5152,17 @@
               }
             ],
             "title": "Measured"
+          },
+          "other_flight": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OtherFlight"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the fact comes from the log of another drone that flew at the same time."
           },
           "stat": {
             "anyOf": [
@@ -5466,6 +5795,14 @@
                     "format": "binary",
                     "type": "string"
                   },
+                  "logs": {
+                    "description": "Text logs of your own programs: ROS console, journald, Docker, or lines with a time.",
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "manifest": {
                     "type": "string"
                   },
@@ -5658,7 +5995,7 @@
     },
     "/flights/compare": {
       "post": {
-        "description": "Says for each problem in flight A whether flight B shows it as fixed, improved, unchanged or worse, or could not test it, and lists new problems. A problem is fixed only when the same check ran in flight B and B flew long enough to show it again. Also returns the measured numbers and the parameters that differ.",
+        "description": "Says for everything the checks reported in flight A whether flight B shows it again, does not, or could not test it, and lists what is new. Something counts as fixed only when the same check ran in flight B and B flew long enough to show it again. Also returns the measured numbers and the parameters that differ.",
         "operationId": "compare_flights_endpoint_flights_compare_post",
         "requestBody": {
           "content": {
@@ -6104,7 +6441,7 @@
     },
     "/flights/{flight_id}/companion": {
       "post": {
-        "description": "Accepts allowlisted `companion_*.parquet` + `companion_manifest.json`, a browser-stripped slim `.mcap` (<= 100 MB, zero bulk sensor channels), or a lightweight `.jsonl`/`.ndjson` companion telemetry log (<= 50 MB).",
+        "description": "Accepts allowlisted `companion_*.parquet` + `companion_manifest.json`, a browser-stripped slim `.mcap` (<= 100 MB, zero bulk sensor channels), or a lightweight `.jsonl`/`.ndjson` companion telemetry log (<= 50 MB). Or, in a request of its own, text `logs` of your programs (ROS console, journald, Docker, or lines with a time; <= 20 MB each): they are added to the logs the flight has, and one with the same file name is replaced.",
         "operationId": "upload_companion_extract_flights__flight_id__companion_post",
         "parameters": [
           {
@@ -6123,6 +6460,13 @@
               "schema": {
                 "properties": {
                   "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "logs": {
                     "items": {
                       "format": "binary",
                       "type": "string"
@@ -6226,7 +6570,7 @@
             "ApiKey": []
           }
         ],
-        "summary": "Attach a local companion extract (Parquet + manifest, browser-stripped .mcap, or MAVSDK .jsonl)"
+        "summary": "Attach a companion recording (Parquet + manifest, browser-stripped .mcap, or MAVSDK .jsonl) or text logs of your programs"
       }
     },
     "/flights/{flight_id}/decode": {
@@ -6453,6 +6797,355 @@
           }
         ],
         "summary": "Run a forensic or parameter-intelligence tool on a ready flight"
+      }
+    },
+    "/flights/{flight_id}/memory": {
+      "get": {
+        "operationId": "get_memory_flights__flight_id__memory_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flight_id",
+            "required": true,
+            "schema": {
+              "title": "Flight Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightMemory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "What you said about a flight and its vehicle"
+      },
+      "post": {
+        "description": "Later investigations use it. With an API key it is kept as noted by an AI until you confirm it.",
+        "operationId": "add_memory_flights__flight_id__memory_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flight_id",
+            "required": true,
+            "schema": {
+              "title": "Flight Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMemory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryNote"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Say what a flight was for, or what is normal for its vehicle"
+      }
+    },
+    "/flights/{flight_id}/memory/{memory_id}": {
+      "delete": {
+        "operationId": "delete_memory_flights__flight_id__memory__memory_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flight_id",
+            "required": true,
+            "schema": {
+              "title": "Flight Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "memory_id",
+            "required": true,
+            "schema": {
+              "title": "Memory Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Delete a note"
+      }
+    },
+    "/flights/{flight_id}/memory/{memory_id}/confirm": {
+      "put": {
+        "operationId": "confirm_memory_flights__flight_id__memory__memory_id__confirm_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flight_id",
+            "required": true,
+            "schema": {
+              "title": "Flight Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "memory_id",
+            "required": true,
+            "schema": {
+              "title": "Memory Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Confirm what an AI noted"
       }
     },
     "/flights/{flight_id}/plots": {
@@ -7316,7 +8009,7 @@
         "summary": "List a flight's public links"
       },
       "post": {
-        "description": "An unlisted, read-only page with the verdict, findings, failure timeline, coverage and a few signals (altitude, battery voltage, vibration). It never includes GPS or location data. Anyone with the link can view it until it expires or you revoke it.",
+        "description": "An unlisted, read-only page with the result of the investigation, the facts from the log, the failure timeline and a few signals (altitude, battery voltage, vibration). It never includes GPS or location data. Anyone with the link can view it until it expires or you revoke it.",
         "operationId": "create_share_flights__flight_id__shares_post",
         "parameters": [
           {
