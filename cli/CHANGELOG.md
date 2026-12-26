@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.2
+
+- Flight comparisons show what the later flight could not test, with the reason, on a line of its own. Before, these were left out, so an earlier problem could drop from view without having been fixed.
+
 ## 1.7.1
 
 - Flight comparisons count findings the way the report does. `info` and `low` items are counted apart, as notes. Before, a flight with 0 findings could show findings "in both".
