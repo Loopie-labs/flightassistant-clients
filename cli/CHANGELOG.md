@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1
+
+- Flight comparisons count findings the way the report does. `info` and `low` items are counted apart, as notes. Before, a flight with 0 findings could show findings "in both".
+- Cross-subsystem synthesis no longer doubles the area in a name (`estimator.estimator.…`).
+
 ## 1.7.0
 
 - `fa companion` and `fa analyze --companion` now upload every topic of the bag except camera, lidar and other bulk ones, smallest first, up to 100 MB. Before, only the topics that the fixed checks read were kept, so a planner's state or a custom message was lost. Use `--inspect` to see what would be kept, and `--topics` to upload only the ones you name.
