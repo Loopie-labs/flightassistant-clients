@@ -268,6 +268,23 @@ export function worstNewFindingSeverity(result: Json): string | null {
   return worst;
 }
 
+const NOT_COMPARED = "Logged messages, dropouts and parameter changes are not compared.";
+
+/** The report lists info and low items as observations, not findings, so the comparison counts them apart. */
+function isNote(f: Json): boolean {
+  const severities = [f.severity_a, f.severity_b, f.severity].filter((s) => s !== undefined);
+  return severities.length > 0 && severities.every((s) => s === "info" || s === "low");
+}
+
+/** "0 fixed in B, 1 new in B, 0 in both", for the findings and for the notes. */
+function compareCounts(diff: Json): { findings: [number, number, number]; notes: [number, number, number] } {
+  const lists = [asList(diff.resolved_in_b), asList(diff.new_in_b), asList(diff.persistent_in_both)];
+  return {
+    findings: lists.map((list) => list.filter((f) => !isNote(f)).length) as [number, number, number],
+    notes: lists.map((list) => list.filter(isNote).length) as [number, number, number],
+  };
+}
+
 export function formatCompareHuman(result: Json, styler: Styler, options: CompareRenderOptions = {}): string {
   const a = options.labelA ?? str(result.flight_id_a);
   const b = options.labelB ?? str(result.flight_id_b);
@@ -281,11 +298,17 @@ export function formatCompareHuman(result: Json, styler: Styler, options: Compar
   lines.push(`A (baseline): ${a}  ${styler.dim(metaLine(result.metadata_a as Json))}`);
   lines.push(`B:            ${b}  ${styler.dim(metaLine(result.metadata_b as Json))}`);
   lines.push("");
+  const {
+    findings: [fixedCount, newCount, bothCount],
+    notes,
+  } = compareCounts(diff);
   lines.push(
-    `Findings: ${styler.green(`${resolved.length} fixed in B`)}, ${
-      newly.length ? styler.red(`${newly.length} new in B`) : "0 new in B"
-    }, ${persistent.length} in both`
+    `Findings: ${styler.green(`${fixedCount} fixed in B`)}, ${
+      newCount ? styler.red(`${newCount} new in B`) : "0 new in B"
+    }, ${bothCount} in both`
   );
+  if (notes.some(Boolean)) lines.push(`Notes (info and low): ${notes[0]} fixed in B, ${notes[1]} new in B, ${notes[2]} in both`);
+  lines.push(styler.dim(NOT_COMPARED));
   for (const f of newly) {
     lines.push(`  ${styler.severityBadge(str(f.severity))} new: ${str(f.title ?? f.id)}`);
   }
@@ -355,7 +378,14 @@ export function formatCompareMarkdown(result: Json, options: CompareRenderOption
   out.push(`| **A (baseline)** | \`${mdCell(a)}\` | ${mdCell(metaLine(result.metadata_a as Json))} |`);
   out.push(`| **B** | \`${mdCell(b)}\` | ${mdCell(metaLine(result.metadata_b as Json))} |`);
   out.push("");
-  out.push(`**Findings:** ${resolved.length} fixed in B, ${newly.length} new in B, ${persistent.length} in both`);
+  const { findings, notes } = compareCounts(diff);
+  out.push(`**Findings:** ${findings[0]} fixed in B, ${findings[1]} new in B, ${findings[2]} in both`);
+  if (notes.some(Boolean)) {
+    out.push("");
+    out.push(`**Notes** (info and low): ${notes[0]} fixed in B, ${notes[1]} new in B, ${notes[2]} in both`);
+  }
+  out.push("");
+  out.push(`_${NOT_COMPARED}_`);
   if (newly.length || resolved.length || persistent.length) {
     out.push("");
     out.push("| Change | Severity | Finding |");

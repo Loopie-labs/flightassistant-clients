@@ -43,6 +43,12 @@ export interface FormatReportOptions {
   comparison?: Record<string, unknown>;
 }
 
+/** A finding's name in a chain. Most ids already start with their area, so the capability is only added when one does not. */
+function stepLabel(step: { capability?: string | null; id?: string | null }): string {
+  if (step.id?.includes(".")) return step.id;
+  return [step.capability, step.id].filter(Boolean).join(".");
+}
+
 function formatTimestamp(tStart?: number | null, tEnd?: number | null): string | null {
   if (tStart == null || !Number.isFinite(tStart)) return null;
   if (tEnd != null && Number.isFinite(tEnd) && tEnd > tStart + 0.05) {
@@ -293,7 +299,7 @@ export function formatHumanReport(report: FlightReport, options: FormatReportOpt
     for (const ch of synChains.slice(0, chainLimit)) {
       const tsPart = ch.start_t_rel_s != null ? `${styler.dim(`T+${ch.start_t_rel_s.toFixed(1)}s`)}  ` : "";
       const stepLabels = (ch.steps ?? [])
-        .map((s) => [s.capability, s.id].filter(Boolean).join("."))
+        .map(stepLabel)
         .filter(Boolean);
       const chainTrail = stepLabels.length > 0 ? ` (${stepLabels.join(" -> ")})` : "";
       lines.push(`  • ${tsPart}${ch.summary ?? ch.pattern ?? "Correlated sequence"}${styler.dim(chainTrail)}`);
@@ -529,7 +535,7 @@ export function formatMarkdownReport(report: FlightReport, options: FormatReport
     for (const ch of synChains.slice(0, chainLimit)) {
       const tsPart = ch.start_t_rel_s != null ? `\`T+${ch.start_t_rel_s.toFixed(1)}s\` ` : "";
       const stepLabels = (ch.steps ?? [])
-        .map((s) => [s.capability, s.id].filter(Boolean).join("."))
+        .map(stepLabel)
         .filter(Boolean);
       const chainTrail = stepLabels.length > 0 ? ` (${stepLabels.join(" -> ")})` : "";
       lines.push(`- ${tsPart}${ch.summary ?? ch.pattern ?? "Correlated sequence"}${chainTrail}`);

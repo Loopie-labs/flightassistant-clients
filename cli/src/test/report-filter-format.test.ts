@@ -23,6 +23,8 @@ import {
   formatHumanReport,
   formatMarkdownReport,
 } from "../report-format.js";
+import { formatCompareHuman, formatCompareMarkdown } from "../forensics.js";
+import { createStyler } from "../ansi.js";
 
 function makeLargeReport(): FlightReport {
   const findings = [
@@ -289,6 +291,51 @@ describe("report formatting modes", () => {
     const parsedJson = JSON.parse(fOnly);
     assert.equal(parsedJson.findings.length, 2);
     assert.equal(parsedJson.total_findings, 15);
+  });
+
+  it("names a chain step once, with the capability only when the id has no area", () => {
+    const report: FlightReport = {
+      ...makeLargeReport(),
+      synthesis: {
+        causal_chains: [
+          {
+            summary: "Estimator degradation preceded a failsafe",
+            steps: [
+              { capability: "estimator", id: "estimator.mag_innovation_disturbance" },
+              { capability: "sensor_health", id: "sensor.accel_clipping" },
+              { capability: "crash", id: "no_area" },
+            ],
+          },
+        ],
+      },
+    };
+    const chain = "(estimator.mag_innovation_disturbance -> sensor.accel_clipping -> crash.no_area)";
+    assert.ok(formatHumanReport(report, { color: false }).includes(chain));
+    assert.ok(formatMarkdownReport(report).includes(chain));
+  });
+
+  it("counts info and low items in a comparison apart from findings", () => {
+    const row = (id: string, severity: string) => ({ id, title: id, severity, severity_a: severity, severity_b: severity });
+    const result = {
+      flight_id_a: "a",
+      flight_id_b: "b",
+      findings_diff: {
+        resolved_in_b: [row("fixed.note", "low")],
+        new_in_b: [row("new.high", "high"), row("new.note", "info")],
+        persistent_in_both: [row("both.info", "info"), row("both.info2", "info"), { ...row("both.worse", "medium"), severity_a: "info" }],
+      },
+    };
+    const md = formatCompareMarkdown(result);
+    assert.ok(md.includes("**Findings:** 0 fixed in B, 1 new in B, 1 in both"));
+    assert.ok(md.includes("**Notes** (info and low): 1 fixed in B, 1 new in B, 2 in both"));
+    assert.ok(md.includes("| In both | `INFO` | both.info |"), "notes stay in the table");
+    const human = formatCompareHuman(result, createStyler(false));
+    assert.ok(human.includes("Findings: 0 fixed in B, 1 new in B, 1 in both"));
+    assert.ok(human.includes("Notes (info and low): 1 fixed in B, 1 new in B, 2 in both"));
+
+    const none = formatCompareMarkdown({ findings_diff: { persistent_in_both: [] } });
+    assert.ok(none.includes("**Findings:** 0 fixed in B, 0 new in B, 0 in both"));
+    assert.ok(!none.includes("**Notes**"));
   });
 
   it("renders cross-subsystem synthesis causal chains and hypotheses in human, markdown, and --section synthesis", () => {
