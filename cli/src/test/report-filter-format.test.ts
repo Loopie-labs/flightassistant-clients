@@ -338,6 +338,23 @@ describe("report formatting modes", () => {
     assert.ok(!none.includes("**Notes**"));
   });
 
+  it("shows what flight B could not test apart from what it fixed", () => {
+    const reason = "The later flight cannot show this: it was not logged.";
+    const row = (id: string, severity: string) => ({ id, title: id, severity, reason });
+    const result = { findings_diff: { not_tested_in_b: [row("vibration.sustained", "medium"), row("offboard.exit_cause", "info")] } };
+
+    const md = formatCompareMarkdown(result);
+    assert.ok(md.includes("**Findings:** 0 fixed in B, 0 new in B, 0 in both"), "not tested is not fixed");
+    assert.ok(md.includes("**Not tested in B** (not counted as fixed): 1 finding, 1 note"));
+    assert.ok(md.includes(`| Not tested in B | \`MEDIUM\` | vibration.sustained<br>${reason} |`));
+
+    const human = formatCompareHuman(result, createStyler(false));
+    assert.ok(human.includes("Not tested in B (not counted as fixed): 1 finding, 1 note"));
+    assert.ok(human.includes(`[NOT TESTED] vibration.sustained (${reason})`));
+
+    assert.ok(!formatCompareMarkdown({ findings_diff: {} }).includes("Not tested"));
+  });
+
   it("renders cross-subsystem synthesis causal chains and hypotheses in human, markdown, and --section synthesis", () => {
     const withSyn: FlightReport = {
       ...makeLargeReport(),

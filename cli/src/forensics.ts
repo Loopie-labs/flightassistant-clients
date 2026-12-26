@@ -285,11 +285,19 @@ function compareCounts(diff: Json): { findings: [number, number, number]; notes:
   };
 }
 
+/** Items of flight A that flight B could not show. They are not fixed, so they get a line of their own. */
+function notTestedSummary(rows: Json[]): string {
+  const notes = rows.filter(isNote).length;
+  const findings = rows.length - notes;
+  return `${findings} ${findings === 1 ? "finding" : "findings"}, ${notes} ${notes === 1 ? "note" : "notes"}`;
+}
+
 export function formatCompareHuman(result: Json, styler: Styler, options: CompareRenderOptions = {}): string {
   const a = options.labelA ?? str(result.flight_id_a);
   const b = options.labelB ?? str(result.flight_id_b);
   const diff = (result.findings_diff as Json | undefined) ?? {};
   const resolved = asList(diff.resolved_in_b);
+  const notTested = asList(diff.not_tested_in_b);
   const newly = sortFindingsWorstFirst(asList(diff.new_in_b).map((f) => ({ ...f, severity: str(f.severity, "info") }) as Json & { severity: string }));
   const persistent = asList(diff.persistent_in_both);
   const lines: string[] = [];
@@ -308,12 +316,17 @@ export function formatCompareHuman(result: Json, styler: Styler, options: Compar
     }, ${bothCount} in both`
   );
   if (notes.some(Boolean)) lines.push(`Notes (info and low): ${notes[0]} fixed in B, ${notes[1]} new in B, ${notes[2]} in both`);
+  if (notTested.length) lines.push(`Not tested in B (not counted as fixed): ${notTestedSummary(notTested)}`);
   lines.push(styler.dim(NOT_COMPARED));
   for (const f of newly) {
     lines.push(`  ${styler.severityBadge(str(f.severity))} new: ${str(f.title ?? f.id)}`);
   }
   for (const f of resolved) {
     lines.push(`  ${styler.green("[FIXED]")} ${str(f.title ?? f.id)}`);
+  }
+  for (const f of notTested) {
+    const why = str(f.reason);
+    lines.push(`  ${styler.dim("[NOT TESTED]")} ${str(f.title ?? f.id)}${why ? styler.dim(` (${why})`) : ""}`);
   }
   for (const f of persistent) {
     const sa = str(f.severity_a);
@@ -367,6 +380,7 @@ export function formatCompareMarkdown(result: Json, options: CompareRenderOption
   const b = options.labelB ?? str(result.flight_id_b);
   const diff = (result.findings_diff as Json | undefined) ?? {};
   const resolved = asList(diff.resolved_in_b);
+  const notTested = asList(diff.not_tested_in_b);
   const newly = sortFindingsWorstFirst(asList(diff.new_in_b).map((f) => ({ ...f, severity: str(f.severity, "info") }) as Json & { severity: string }));
   const persistent = asList(diff.persistent_in_both);
   const out: string[] = [];
@@ -384,14 +398,22 @@ export function formatCompareMarkdown(result: Json, options: CompareRenderOption
     out.push("");
     out.push(`**Notes** (info and low): ${notes[0]} fixed in B, ${notes[1]} new in B, ${notes[2]} in both`);
   }
+  if (notTested.length) {
+    out.push("");
+    out.push(`**Not tested in B** (not counted as fixed): ${notTestedSummary(notTested)}`);
+  }
   out.push("");
   out.push(`_${NOT_COMPARED}_`);
-  if (newly.length || resolved.length || persistent.length) {
+  if (newly.length || resolved.length || notTested.length || persistent.length) {
     out.push("");
     out.push("| Change | Severity | Finding |");
     out.push("| --- | --- | --- |");
     for (const f of newly) out.push(`| New in B | \`${str(f.severity).toUpperCase()}\` | ${mdCell(str(f.title ?? f.id))} |`);
     for (const f of resolved) out.push(`| Fixed in B | \`${str(f.severity).toUpperCase()}\` | ${mdCell(str(f.title ?? f.id))} |`);
+    for (const f of notTested) {
+      const why = str(f.reason);
+      out.push(`| Not tested in B | \`${str(f.severity).toUpperCase()}\` | ${mdCell(str(f.title ?? f.id))}${why ? `<br>${mdCell(why)}` : ""} |`);
+    }
     for (const f of persistent) out.push(`| In both | \`${str(f.severity_b).toUpperCase()}\` | ${mdCell(str(f.title ?? f.key))} |`);
   }
   const evaluated = asList(result.kpi_deltas).filter((k) => k.status === "evaluated");
