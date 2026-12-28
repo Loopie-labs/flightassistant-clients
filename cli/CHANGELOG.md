@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.0
+
+- Failing CI gates in `fa analyze` now emit `investigate_url`, a 1-click Web Chat deep-link prefilled with the failing gate reasons, top active finding focus, coverage gaps, and baseline regressions (nothing is sent automatically). Passing runs emit no link.
+- Added `--sarif <file.sarif>` to `fa analyze` to emit gate-aware SARIF 2.1.0 for GitHub Code Scanning and audit archives. Only findings and coverage gaps that actually triggered a failing gate rule are emitted as `error`; non-gating findings are emitted as `note` (never spamming passing PRs). Includes `analyzer_version`, local input `.ulg` SHA-256 (`input_sha256`), `partialFingerprints`, and `investigate_url` when failing.
+
 ## 1.8.0
 
 - `fa verify <file.ulg|flight_id> --verdict-flight <id>` checks whether a later flight still shows the problem recorded on an earlier one. It exits 0 only when the answer is `fixed`, and 3 when it is `still_there`, `change_not_made` or `not_tested`.

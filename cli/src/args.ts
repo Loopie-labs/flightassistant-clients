@@ -67,6 +67,7 @@ export interface ParsedCliArgs {
   failOnNotEvaluated: boolean;
   requireChecks: string[];
   evalOut?: string;
+  sarif?: string;
   vehicle?: string;
   verdictFlight?: string;
   verdictId?: string;
@@ -181,6 +182,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   const ignore: string[] = [];
   let waiversFile: string | undefined;
   let evalOut: string | undefined;
+  let sarif: string | undefined;
   let vehicle: string | undefined;
   let verdictFlight: string | undefined;
   let verdictId: string | undefined;
@@ -270,6 +272,9 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     },
     "--eval-out": (v) => {
       evalOut = v;
+    },
+    "--sarif": (v) => {
+      sarif = v;
     },
     "--vehicle": (v) => {
       vehicle = v.trim();
@@ -530,6 +535,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     failOnNotEvaluated,
     requireChecks,
     evalOut,
+    sarif,
     vehicle,
     verdictFlight,
     verdictId,
@@ -754,6 +760,7 @@ Upload Options:
   --promote-baseline <tag>  On passing CI gate, pin this flight ID under <tag> in --baseline-file
   --label <name>            Set display label on uploaded flight(s)
   --vehicle <name>          Vehicle of the uploaded log(s), when the log does not say (simulators)
+  --sarif <file.sarif>      Write gate-aware SARIF 2.1.0 report for GitHub Code Scanning
   --filename <name>         Optional filename hint when importing from a URL
   --no-wait                 Print flight ID(s) immediately without waiting for analysis
   --timeout <sec>           Max seconds to wait per flight (default: 180)

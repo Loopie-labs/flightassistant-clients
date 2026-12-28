@@ -385,6 +385,10 @@ export interface GateEvaluation {
     t_start_s?: number | null;
     message: string;
   }>;
+  flight_id?: string;
+  analyzer_version?: string | null;
+  input_sha256?: string;
+  investigate_url?: string;
 }
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;

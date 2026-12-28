@@ -442,6 +442,10 @@ export function formatHumanReport(report: FlightReport, options: FormatReportOpt
       if (ev.ignored_findings.length > 0) {
         lines.push(`  Ignored (${ev.ignored_findings.length}): ${ev.ignored_findings.map((i) => i.id).join(", ")}`);
       }
+      if (ev.failed && ev.investigate_url) {
+        lines.push(`  Investigate: ${ev.investigate_url}`);
+        lines.push(`  Next:        fa timeline ${report.flight_id}  (after saving a verdict: fa verify <fixed.ulg> --verdict-flight ${report.flight_id})`);
+      }
     }
   }
 
@@ -652,6 +656,13 @@ export function formatMarkdownReport(report: FlightReport, options: FormatReport
           lines.push(`- \`[${ig.severity.toUpperCase()}]\` \`${ig.id}\` — ${ig.title}${metaSuffix}`);
         }
         lines.push("\n</details>");
+      }
+      if (ev.failed && ev.investigate_url) {
+        lines.push("");
+        lines.push(`### Investigate this failure`);
+        lines.push("");
+        lines.push(`- [Open in FlightAssistant Web Chat](${ev.investigate_url}) (prefilled with the failing CI gate facts — nothing is sent automatically)`);
+        lines.push(`- Or inspect from your terminal / MCP client: \`fa timeline ${report.flight_id}\` · once a verdict is saved, check the fix with \`fa verify <fixed.ulg> --verdict-flight ${report.flight_id}\``);
       }
     }
   }
