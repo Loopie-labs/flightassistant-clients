@@ -27,6 +27,7 @@ import {
   validateLocalULogFile,
 } from "@flightassistant/client";
 import { createStyler, formatTable, shouldUseColor } from "./ansi.js";
+import { buildVerifyEvaluation, formatVerifyHuman, formatVerifyMarkdown } from "./verify.js";
 import {
   evaluateFleetCheck,
   FLEET_FAIL_LEVELS,
@@ -272,6 +273,7 @@ function hasGateRules(parsed: ParsedCliArgs): boolean {
       parsed.ignore.length > 0 ||
       parsed.waiversFile ||
       parsed.failOnNotEvaluated ||
+      parsed.requireChecks.length > 0 ||
       parsed.evalOut
   );
 }
@@ -289,6 +291,7 @@ async function evaluateReportGate(report: FlightReport, parsed: ParsedCliArgs, i
     failIf: parsed.failIf,
     ignore,
     failOnNotEvaluated: parsed.failOnNotEvaluated,
+    requireChecks: parsed.requireChecks,
   });
   if (!parsed.quiet && parsed.outputFormat !== "json") {
     for (const warn of evalResult.waiver_warnings) {
@@ -311,6 +314,7 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
   const expiredWaivers: GateEvaluation["expired_waivers"] = [];
   const expiredKeys = new Set<string>();
   const notEval = new Set<string>();
+  const missingReq = new Set<string>();
   const annotations: GateEvaluation["annotations"] = [];
   for (const ev of evals) {
     counts.total += ev.finding_counts.total;
@@ -329,6 +333,7 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
       }
     }
     for (const gap of ev.not_evaluated) notEval.add(gap);
+    for (const m of ev.missing_required_checks ?? []) missingReq.add(m);
     annotations.push(...ev.annotations);
   }
   const failed = reasons.length > 0;
@@ -341,6 +346,7 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
     waiver_warnings: Array.from(waiverWarnings),
     expired_waivers: expiredWaivers,
     not_evaluated: Array.from(notEval),
+    missing_required_checks: Array.from(missingReq),
     annotations,
   };
 }
@@ -358,9 +364,10 @@ async function resolveBaselineComparison(
   flightId: string,
   includeCalibration: boolean,
   io: CliIo,
-  quiet: boolean,
+  parsed: ParsedCliArgs,
   baselineFile: string = DEFAULT_BASELINE_FILE
 ): Promise<Record<string, unknown> | undefined> {
+  const quiet = parsed.quiet || parsed.outputFormat === "json";
   let baselineId = baselineSpec.trim();
   if (baselineId.toLowerCase().startsWith("tag:")) {
     const tag = baselineId.slice(4).trim();
@@ -389,11 +396,36 @@ async function resolveBaselineComparison(
     }
     baselineId = prev.id;
   }
-  return client.compareFlights({
+  const request = {
     flight_id_a: baselineId,
     flight_id_b: flightId,
     ignore_calibration_params: !includeCalibration,
-  });
+  };
+  return whenLoaded(() => client.compareFlights(request), parsed, io);
+}
+
+/**
+ * The server keeps only recent flights at hand and loads an older one again when it is asked for. Until then it
+ * answers "try again in N seconds": do that, for as long as --timeout allows.
+ */
+async function whenLoaded<T>(call: () => Promise<T>, parsed: ParsedCliArgs, io: CliIo): Promise<T> {
+  const sleep = io.sleep ?? ((ms: number) => abortableSleep(ms, io.stopSignal));
+  const deadline = Date.now() + parsed.timeoutS * 1000;
+  let told = false;
+  while (true) {
+    try {
+      return await call();
+    } catch (err) {
+      const loading = err instanceof ApiError && (err.code === "flight_not_ready" || err.code === "temporarily_unavailable");
+      const waitMs = loading ? Math.max(1, Number(err.retryAfter) || 5) * 1000 : 0;
+      if (!loading || io.stopSignal?.aborted || Date.now() + waitMs > deadline) throw err;
+      if (!told && !parsed.quiet && parsed.outputFormat !== "json") {
+        io.stderr("Waiting for the server to load an earlier flight...\n");
+      }
+      told = true;
+      await sleep(waitMs);
+    }
+  }
 }
 
 /**
@@ -559,7 +591,7 @@ async function runWatch(parsed: ParsedCliArgs, io: CliIo, client: FlightAssistan
     const name = displayName(file.path);
     try {
       const validated = await validateLocalULogFile(file.path);
-      let flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes);
+      let flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes, undefined, parsed.vehicle);
       if (parsed.label) flight = await client.updateFlightLabel(flight.id, `${parsed.label} ${basename(file.path)}`);
       const webUrl = `${appUrl}/flights/${flight.id}`;
       let line: Record<string, unknown> = { file: file.path, flight_id: flight.id, url: webUrl, status: flight.status };
@@ -1025,7 +1057,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             if (!parsed.quiet && parsed.outputFormat !== "json") {
               io.stderr(`Importing flight from ${target}...\n`);
             }
-            flight = await client.createFlightFromUrl(target, parsed.filename);
+            flight = await client.createFlightFromUrl(target, parsed.filename, parsed.vehicle);
           } else {
             const validated = await validateLocalULogFile(target);
             if (!parsed.quiet && parsed.outputFormat !== "json") {
@@ -1033,7 +1065,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
                 `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
               );
             }
-            flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes);
+            flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes, undefined, parsed.vehicle);
           }
 
           if (parsed.label) {
@@ -1087,7 +1119,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
               readyFlight.id,
               parsed.includeCalibration,
               io,
-              parsed.quiet || parsed.outputFormat === "json",
+              parsed,
               parsed.baselineFile || DEFAULT_BASELINE_FILE
             );
           }
@@ -1159,7 +1191,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             if (!parsed.quiet && parsed.outputFormat !== "json") {
               io.stderr(`Importing flight from ${target}...\n`);
             }
-            flight = await client.createFlightFromUrl(target, parsed.filename);
+            flight = await client.createFlightFromUrl(target, parsed.filename, parsed.vehicle);
           } else {
             const validated = await validateLocalULogFile(target);
             if (!parsed.quiet && parsed.outputFormat !== "json") {
@@ -1167,7 +1199,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
                 `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
               );
             }
-            flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes);
+            flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes, undefined, parsed.vehicle);
           }
 
           if (parsed.label) {
@@ -1345,11 +1377,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         io.stderr("Usage: fa compare <flight_id_a> <flight_id_b> [--md|--json] [--fail-on <level>]\n");
         return 2;
       }
-      const result = await client.compareFlights({
+      const request = {
         flight_id_a: flightA,
         flight_id_b: flightB,
         ignore_calibration_params: !parsed.includeCalibration,
-      });
+      };
+      const result = await whenLoaded(() => client.compareFlights(request), parsed, io);
       const text =
         parsed.outputFormat === "json"
           ? JSON.stringify(result, null, 2) + "\n"
@@ -1921,6 +1954,88 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
     if (parsed.command === "watch") {
       return await runWatch(parsed, io, client, appUrl);
+    }
+
+    if (parsed.command === "verify") {
+      const target = parsed.positional[0];
+      if (!target) {
+        io.stderr("Usage: fa verify <file.ulg|flight_id> --verdict-flight <earlier_flight_id> [--verdict-id <id>]\n");
+        return 2;
+      }
+      if (!parsed.verdictFlight) {
+        io.stderr("--verdict-flight <earlier_flight_id> is required for 'fa verify'.\n");
+        return 2;
+      }
+
+      let flightId = target;
+      const looksLikeFile =
+        /\.ulg$/i.test(target) ||
+        (await stat(resolve(target))
+          .then((s) => s.isFile())
+          .catch(() => false));
+
+      if (parsed.vehicle && !looksLikeFile) {
+        io.stderr("--vehicle names the vehicle of a log being uploaded; it does not change a flight that exists.\n");
+        return 2;
+      }
+      if (looksLikeFile) {
+        const validated = await validateLocalULogFile(target);
+        if (!parsed.quiet && parsed.outputFormat !== "json") {
+          io.stderr(
+            `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
+          );
+        }
+        let flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes, undefined, parsed.vehicle);
+        if (parsed.label) {
+          flight = await client.updateFlightLabel(flight.id, parsed.label);
+        }
+        const readyFlight =
+          flight.status === "ready"
+            ? flight
+            : await client.waitForFlightReady(flight.id, {
+                timeoutMs: parsed.timeoutS * 1000,
+                onPoll:
+                  !parsed.quiet && parsed.outputFormat !== "json"
+                    ? (f) => io.stderr(`Status: ${f.status}...\n`)
+                    : undefined,
+              });
+        flightId = readyFlight.id;
+      }
+
+      const request = {
+        flight_id: flightId,
+        verdict_flight_id: parsed.verdictFlight,
+        ...(parsed.verdictId ? { verdict_id: parsed.verdictId } : {}),
+      };
+      const verifyRes = await whenLoaded(() => client.verifyFix(request), parsed, io);
+      const evaluation = buildVerifyEvaluation(verifyRes, {
+        flightId,
+        verdictFlightId: parsed.verdictFlight,
+        verdictId: parsed.verdictId,
+      });
+
+      if (parsed.evalOut) {
+        const outPath = resolve(parsed.evalOut);
+        await mkdir(dirname(outPath), { recursive: true });
+        await writeFile(outPath, JSON.stringify(evaluation, null, 2) + "\n", "utf8");
+      }
+
+      const webUrl = `${appUrl}/flights/${flightId}`;
+      const rendered =
+        parsed.outputFormat === "json"
+          ? JSON.stringify(evaluation, null, 2) + "\n"
+          : parsed.outputFormat === "markdown"
+            ? formatVerifyMarkdown(evaluation, webUrl)
+            : formatVerifyHuman(evaluation, styler, webUrl);
+      await writeTextOutput(rendered, parsed, io, "verify");
+
+      if (!evaluation.passed) {
+        if (!parsed.quiet && parsed.outputFormat !== "json") {
+          io.stderr(`Fix verification did not pass (status: ${evaluation.status}).\n`);
+        }
+        return 3;
+      }
+      return 0;
     }
 
     if (parsed.command === "fleet") {

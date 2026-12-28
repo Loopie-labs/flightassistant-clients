@@ -65,7 +65,11 @@ export interface ParsedCliArgs {
   ignore: string[];
   waiversFile?: string;
   failOnNotEvaluated: boolean;
+  requireChecks: string[];
   evalOut?: string;
+  vehicle?: string;
+  verdictFlight?: string;
+  verdictId?: string;
   compareWith?: string;
   baselineFile?: string;
   promoteBaseline?: string;
@@ -153,6 +157,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   let showFields = false;
   let requireSync = false;
   let failOnNotEvaluated = false;
+  const requireChecks: string[] = [];
   let recursive = false;
   let noFlags = false;
   let includeCalibration = false;
@@ -176,6 +181,9 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   const ignore: string[] = [];
   let waiversFile: string | undefined;
   let evalOut: string | undefined;
+  let vehicle: string | undefined;
+  let verdictFlight: string | undefined;
+  let verdictId: string | undefined;
   let compareWith: string | undefined;
   let baselineFile: string | undefined;
   let promoteBaseline: string | undefined;
@@ -262,6 +270,23 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     },
     "--eval-out": (v) => {
       evalOut = v;
+    },
+    "--vehicle": (v) => {
+      vehicle = v.trim();
+    },
+    "--require-checks": (v) => {
+      requireChecks.push(
+        ...v
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
+    },
+    "--verdict-flight": (v) => {
+      verdictFlight = v.trim();
+    },
+    "--verdict-id": (v) => {
+      verdictId = v.trim();
     },
     "--compare-with": (v) => {
       compareWith = v.trim();
@@ -503,7 +528,11 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     ignore,
     waiversFile,
     failOnNotEvaluated,
+    requireChecks,
     evalOut,
+    vehicle,
+    verdictFlight,
+    verdictId,
     compareWith,
     baselineFile,
     promoteBaseline,
@@ -565,6 +594,7 @@ Investigate a Flight:
   events <flight_id>        Decoded PX4 events, console messages, and flag changes
   query <flight_id> <sql>   Read-only SQL over the flight's telemetry
   compare <id_a> <id_b>     Compare two flights: findings, metrics, parameters
+  verify <file|id>          Verify whether a flight fixes a recorded verdict (--verdict-flight <id>)
 
 Telemetry & Diagnostics:
   topics <flight_id>        List logged ULog topics (and fields with --fields)
@@ -633,6 +663,7 @@ Report Filtering & Formatting Options:
   --ignore <globs>          Comma-separated finding IDs/titles (* globs, optional ;expires=YYYY-MM-DD;issue=#id)
   --waivers-file <path>     JSON file of ignore waivers (string[] or { pattern, expires?, issue?, reason? }[])
   --fail-on-not-evaluated   Exit 3 when coverage.not_logged or incomplete is non-empty
+  --require-checks <globs>  Exit 3 when one of these areas was not evaluated (names: coverage in 'fa report --json')
   --eval-out <file.json>    Write machine-readable gate evaluation JSON (verdict, counts, reasons)`;
 
 const COMMAND_HELP: Record<string, string> = {
@@ -722,6 +753,7 @@ Upload Options:
   --baseline-file <path>    Path to pinned baselines JSON (default: .flightassistant/baselines.json)
   --promote-baseline <tag>  On passing CI gate, pin this flight ID under <tag> in --baseline-file
   --label <name>            Set display label on uploaded flight(s)
+  --vehicle <name>          Vehicle of the uploaded log(s), when the log does not say (simulators)
   --filename <name>         Optional filename hint when importing from a URL
   --no-wait                 Print flight ID(s) immediately without waiting for analysis
   --timeout <sec>           Max seconds to wait per flight (default: 180)
@@ -902,6 +934,30 @@ Examples:
   completion: `Usage: fa completion <bash|zsh|fish>
 
 Print shell tab-completion script to stdout.`,
+  verify: `Usage: fa verify <file.ulg|flight_id> --verdict-flight <earlier_flight_id> [options]
+
+Check whether a later flight still shows the problem that was recorded on an earlier flight.
+Both flights must be of the same vehicle. Simulator logs do not say which vehicle flew, so upload
+both with the same --vehicle name ('fa analyze' takes it too).
+
+"fixed" means the problem was not seen on this one flight. A problem that comes and goes needs more flights.
+
+Options:
+  --verdict-flight <id>     Earlier flight ID whose verdict is being verified (required)
+  --verdict-id <id>         Specific verdict ID when that flight has several
+  --vehicle <name>          Vehicle of the uploaded log, when the log does not say (simulators)
+  --label <text>            Optional label when uploading a local .ulg file
+  --timeout <sec>           Max seconds to wait for analysis (default: 300)
+  --md / --json             Format output as Markdown or JSON
+  -o, --out <file>          Write output to a file
+  --eval-out <file.json>    Write machine-readable verification JSON
+  --quiet                   Suppress progress output
+
+Exit codes:
+  0  fixed (every expectation holds)
+  3  still_there, change_not_made, or not_tested
+  1  runtime or API error
+  2  invalid arguments`,
 };
 
 export function commandUsageText(command: string): string {

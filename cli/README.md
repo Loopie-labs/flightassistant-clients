@@ -109,12 +109,13 @@ Use `--fail-on <critical|high|medium|low|none>` to turn `fa analyze` or `fa repo
 - `fa demo` — Analyze a public sample PX4 crash flight (signs you in first if needed)
 
 ### Flights & Reports
-- `fa analyze <file.ulg|folder|https://...> [more...] [options]` (alias `upload`) — Upload one or more `.ulg` files, every `.ulg` in a folder (`--recursive` for subfolders), or import URLs / PX4 Flight Review links; poll until ready and render reports, with a summary table when there are several flights (`--label`, `--no-wait`, `--open`, `--share`, `--expires`, `--fail-on`)
+- `fa analyze <file.ulg|folder|https://...> [more...] [options]` (alias `upload`) — Upload one or more `.ulg` files, every `.ulg` in a folder (`--recursive` for subfolders), or import URLs / PX4 Flight Review links; poll until ready and render reports, with a summary table when there are several flights (`--label`, `--vehicle`, `--no-wait`, `--open`, `--share`, `--expires`, `--fail-on`, `--require-checks`)
 - `fa report <flight_id> [options]` — Inspect flight report with severity/aspect/section filters
 - `fa findings <flight_id> [options]` — Print only ranked findings (and boundary findings)
 - `fa digest <flight_id> [--format markdown|ci|slack|discord|json] [--max-findings 1..10]` — Generate post-flight triage digest
 - `fa flights [--limit <n>] [--status <status>] [--json]` (alias `ls`) — List flights
 - `fa status <flight_id> [--watch] [--timeout <sec>] [--json]` — Inspect or watch processing status
+- `fa verify <file.ulg|flight_id> --verdict-flight <id> [--verdict-id <id>] [--vehicle <name>]` — Check whether a later flight still shows the problem recorded on an earlier one. Exits 0 for `fixed`, 3 for `still_there`, `change_not_made` or `not_tested`. Both flights must be of the same vehicle; simulator logs do not say which, so upload both with the same `--vehicle`
 - `fa rename <flight_id> <label>` — Rename a flight label
 - `fa delete <flight_id> [--yes]` — Delete a flight
 - `fa open <flight_id>` — Open flight in browser

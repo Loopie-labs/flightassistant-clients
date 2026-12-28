@@ -377,6 +377,7 @@ export interface GateEvaluation {
   waiver_warnings: string[];
   expired_waivers: IgnoreWaiver[];
   not_evaluated: string[];
+  missing_required_checks: string[];
   annotations: Array<{
     level: "error" | "warning";
     id: string;
@@ -529,6 +530,7 @@ export function evaluateGate(
     failIf?: string;
     ignore?: readonly string[];
     failOnNotEvaluated?: boolean;
+    requireChecks?: readonly string[];
     now?: Date;
   } = {}
 ): GateEvaluation {
@@ -648,10 +650,66 @@ export function evaluateGate(
   }
 
   const not_evaluated = Array.from(
-    new Set([...(report.coverage?.not_logged ?? []), ...(report.coverage?.incomplete ?? [])])
+    new Set([
+      ...(report.coverage?.not_logged ?? []),
+      ...(report.coverage?.incomplete ?? []),
+    ])
   );
   if (options.failOnNotEvaluated && not_evaluated.length > 0) {
     failure_reasons.push(`fail-on-not-evaluated: ${not_evaluated.join(", ")}`);
+  }
+
+  const missing_required_checks: string[] = [];
+  if (options.requireChecks && options.requireChecks.length > 0) {
+    const evaluated = report.coverage?.evaluated ?? [];
+    const gapsByReason: Array<{ name: string; reason: string }> = [
+      ...(report.coverage?.not_logged ?? []).map((name) => ({ name, reason: "not_logged" })),
+      ...(report.coverage?.incomplete ?? []).map((name) => ({ name, reason: "incomplete" })),
+    ];
+    const notApplicable = report.coverage?.not_applicable ?? [];
+    const known = [...evaluated, ...gapsByReason.map((g) => g.name), ...notApplicable];
+
+    for (const rawPattern of options.requireChecks) {
+      const pattern = rawPattern.trim();
+      if (!pattern) continue;
+      const re = globToRegExp(pattern);
+      const matchedGaps = gapsByReason.filter((g) => re.test(g.name));
+      const matchedEval = evaluated.filter((name) => re.test(name));
+      if (matchedGaps.length === 0 && matchedEval.length === 0) {
+        // "*" must not fail a multicopter for having no wings; asking for "fixed_wing" by name must.
+        matchedGaps.push(...notApplicable.filter((name) => re.test(name)).map((name) => ({ name, reason: "not_applicable" })));
+      }
+
+      if (matchedGaps.length > 0) {
+        for (const gap of matchedGaps) {
+          const entry = `${gap.name} (${gap.reason})`;
+          if (!missing_required_checks.includes(entry)) {
+            missing_required_checks.push(entry);
+          }
+          annotations.push({
+            level: "error",
+            id: gap.name,
+            severity: "high",
+            message: `[COVERAGE] Required check '${gap.name}' matching '${pattern}' was ${gap.reason}`,
+          });
+        }
+        failure_reasons.push(
+          `require-checks (${pattern}): ${matchedGaps.map((g) => `${g.name} [${g.reason}]`).join(", ")}`
+        );
+      } else if (matchedEval.length === 0) {
+        const entry = `${pattern} (no such area)`;
+        if (!missing_required_checks.includes(entry)) {
+          missing_required_checks.push(entry);
+        }
+        annotations.push({
+          level: "error",
+          id: pattern,
+          severity: "high",
+          message: `[COVERAGE] No area of this report matches '${pattern}'. It has: ${known.join(", ") || "none"}`,
+        });
+        failure_reasons.push(`require-checks (${pattern}): no such area; this report has ${known.join(", ") || "none"}`);
+      }
+    }
   }
 
   const failed = failure_reasons.length > 0;
@@ -664,6 +722,7 @@ export function evaluateGate(
     waiver_warnings,
     expired_waivers,
     not_evaluated,
+    missing_required_checks,
     annotations,
   };
 }

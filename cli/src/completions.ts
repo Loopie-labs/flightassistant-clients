@@ -36,6 +36,7 @@ const COMMANDS = [
   "events",
   "query",
   "compare",
+  "verify",
   "completion",
   "help",
 ];
@@ -111,7 +112,7 @@ _flightassistant_complete() {
   case "\${cmd}" in
     analyze|upload)
       if [[ "\${cur}" == -* ]]; then
-        COMPREPLY=( $(compgen -W "${REPORT_FLAGS.join(" ")} --fail-if --ignore --waivers-file --fail-on-not-evaluated --eval-out --companion --compare-with --baseline-file --promote-baseline --label --filename --no-wait --timeout --open --share --expires --quiet --recursive" -- "\${cur}") )
+        COMPREPLY=( $(compgen -W "${REPORT_FLAGS.join(" ")} --fail-if --ignore --waivers-file --fail-on-not-evaluated --require-checks --eval-out --vehicle --companion --compare-with --baseline-file --promote-baseline --label --filename --no-wait --timeout --open --share --expires --quiet --recursive" -- "\${cur}") )
       else
         COMPREPLY=( $(compgen -f -X '!*.ulg' -- "\${cur}") $(compgen -d -- "\${cur}") )
       fi
@@ -131,6 +132,10 @@ _flightassistant_complete() {
       ;;
     compare)
       COMPREPLY=( $(compgen -W "--include-calibration --all --fail-on --md --json --out" -- "\${cur}") )
+      return 0
+      ;;
+    verify)
+      COMPREPLY=( $(compgen -W "--verdict-flight --verdict-id --vehicle --label --timeout --md --json --out --eval-out --quiet" -- "\${cur}") )
       return 0
       ;;
     params)
@@ -214,6 +219,7 @@ _flightassistant() {
     'events:Decode PX4 events, console messages, and flag changes'
     'query:Run a read-only SQL query on flight telemetry'
     'compare:Compare two flights (findings, metrics, parameters)'
+    'verify:Verify whether a flight fixes a recorded verdict'
     'completion:Print shell completion script'
     'help:Show help'
   )
@@ -313,6 +319,7 @@ for bin in fa flightassistant
   complete -c $bin -n "__fish_use_subcommand" -a "phases" -d "Flight phases"
   complete -c $bin -n "__fish_use_subcommand" -a "events" -d "PX4 events and flag changes"
   complete -c $bin -n "__fish_use_subcommand" -a "query" -d "SQL query on telemetry"
+  complete -c $bin -n "__fish_use_subcommand" -a "verify" -d "Verify a fix against a recorded verdict"
   complete -c $bin -n "__fish_use_subcommand" -a "compare" -d "Compare two flights"
   complete -c $bin -n "__fish_use_subcommand" -a "completion" -d "Print shell completions"
 
