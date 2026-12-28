@@ -27,7 +27,6 @@ import {
   validateLocalULogFile,
 } from "@flightassistant/client";
 import { createStyler, formatTable, shouldUseColor } from "./ansi.js";
-import { buildSarifLog, type SarifEntry } from "./sarif.js";
 import { buildVerifyEvaluation, formatVerifyHuman, formatVerifyMarkdown } from "./verify.js";
 import {
   evaluateFleetCheck,
@@ -275,8 +274,7 @@ function hasGateRules(parsed: ParsedCliArgs): boolean {
       parsed.waiversFile ||
       parsed.failOnNotEvaluated ||
       parsed.requireChecks.length > 0 ||
-      parsed.evalOut ||
-      parsed.sarifOut
+      parsed.evalOut
   );
 }
 
@@ -358,14 +356,6 @@ async function writeEvalJsonIfRequested(evalResult: GateEvaluation, parsed: Pars
   const outPath = resolve(parsed.evalOut);
   await mkdir(dirname(outPath), { recursive: true });
   await writeFile(outPath, JSON.stringify(evalResult, null, 2) + "\n", "utf8");
-}
-
-async function writeSarifIfRequested(entries: readonly SarifEntry[], parsed: ParsedCliArgs): Promise<void> {
-  if (!parsed.sarifOut) return;
-  const outPath = resolve(parsed.sarifOut);
-  await mkdir(dirname(outPath), { recursive: true });
-  const sarif = buildSarifLog(entries, PACKAGE_VERSION);
-  await writeFile(outPath, JSON.stringify(sarif, null, 2) + "\n", "utf8");
 }
 
 async function resolveBaselineComparison(
@@ -575,7 +565,7 @@ async function runWatch(parsed: ParsedCliArgs, io: CliIo, client: FlightAssistan
     const name = displayName(file.path);
     try {
       const validated = await validateLocalULogFile(file.path);
-      let flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes);
+      let flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes, undefined, parsed.vehicle);
       if (parsed.label) flight = await client.updateFlightLabel(flight.id, `${parsed.label} ${basename(file.path)}`);
       const webUrl = `${appUrl}/flights/${flight.id}`;
       let line: Record<string, unknown> = { file: file.path, flight_id: flight.id, url: webUrl, status: flight.status };
@@ -1041,7 +1031,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             if (!parsed.quiet && parsed.outputFormat !== "json") {
               io.stderr(`Importing flight from ${target}...\n`);
             }
-            flight = await client.createFlightFromUrl(target, parsed.filename);
+            flight = await client.createFlightFromUrl(target, parsed.filename, parsed.vehicle);
           } else {
             const validated = await validateLocalULogFile(target);
             if (!parsed.quiet && parsed.outputFormat !== "json") {
@@ -1049,7 +1039,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
                 `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
               );
             }
-            flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes);
+            flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes, undefined, parsed.vehicle);
           }
 
           if (parsed.label) {
@@ -1110,7 +1100,6 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
           const evaluation = await evaluateReportGate(report, parsed, io);
           await writeEvalJsonIfRequested(evaluation, parsed);
-          await writeSarifIfRequested([{ report, filePath: target, evaluation }], parsed);
 
           if (parsed.promoteBaseline) {
             const baselinePath = parsed.baselineFile || DEFAULT_BASELINE_FILE;
@@ -1165,7 +1154,6 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       const jsonResults: Array<Record<string, unknown>> = [];
       const summaryRows: BatchSummaryRow[] = [];
       const batchEvals: GateEvaluation[] = [];
-      const batchSarifEntries: SarifEntry[] = [];
 
       for (const target of targets) {
         const summaryRow: BatchSummaryRow = { target: displayName(target) };
@@ -1177,7 +1165,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             if (!parsed.quiet && parsed.outputFormat !== "json") {
               io.stderr(`Importing flight from ${target}...\n`);
             }
-            flight = await client.createFlightFromUrl(target, parsed.filename);
+            flight = await client.createFlightFromUrl(target, parsed.filename, parsed.vehicle);
           } else {
             const validated = await validateLocalULogFile(target);
             if (!parsed.quiet && parsed.outputFormat !== "json") {
@@ -1185,7 +1173,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
                 `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
               );
             }
-            flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes);
+            flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes, undefined, parsed.vehicle);
           }
 
           if (parsed.label) {
@@ -1224,7 +1212,6 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
           const evalResult = await evaluateReportGate(report, parsed, io);
           batchEvals.push(evalResult);
-          batchSarifEntries.push({ report, filePath: target, evaluation: evalResult });
 
           if (parsed.outputFormat === "json") {
             const filtered = filterReport(report, parsed.filterOptions);
@@ -1265,9 +1252,6 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
       if (batchEvals.length > 0) {
         await writeEvalJsonIfRequested(mergeGateEvaluations(batchEvals), parsed);
-      }
-      if (batchSarifEntries.length > 0) {
-        await writeSarifIfRequested(batchSarifEntries, parsed);
       }
 
       if (parsed.outputFormat === "json") {
@@ -1406,7 +1390,6 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       const webUrl = `${appUrl}/flights/${flightId}`;
       const evaluation = await evaluateReportGate(report, parsed, io);
       await writeEvalJsonIfRequested(evaluation, parsed);
-      await writeSarifIfRequested([{ report, evaluation }], parsed);
       const rendered = renderReportOutput(report, parsed, {
         color: useColor,
         webUrl,
@@ -1964,6 +1947,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           .then((s) => s.isFile())
           .catch(() => false));
 
+      if (parsed.vehicle && !looksLikeFile) {
+        io.stderr("--vehicle names the vehicle of a log being uploaded; it does not change a flight that exists.\n");
+        return 2;
+      }
       if (looksLikeFile) {
         const validated = await validateLocalULogFile(target);
         if (!parsed.quiet && parsed.outputFormat !== "json") {
@@ -1971,7 +1958,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
           );
         }
-        let flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes);
+        let flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes, undefined, parsed.vehicle);
         if (parsed.label) {
           flight = await client.updateFlightLabel(flight.id, parsed.label);
         }

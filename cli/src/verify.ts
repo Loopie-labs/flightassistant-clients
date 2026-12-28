@@ -20,7 +20,10 @@ export function buildVerifyEvaluation(
   result: VerifyFixResult,
   meta: { flightId: string; verdictFlightId: string; verdictId?: string }
 ): VerifyEvaluation {
-  const status = String(result.status || "not_tested");
+  if (!result || typeof result.status !== "string" || !result.status) {
+    throw new Error("The server's answer has no status, so nothing is known about the fix.");
+  }
+  const status = result.status;
   return {
     status,
     passed: status === "fixed",
@@ -34,6 +37,8 @@ export function buildVerifyEvaluation(
       : {}),
   };
 }
+
+const ONE_FLIGHT = "The problem was not seen on this one flight. A problem that comes and goes needs more flights.";
 
 function statusLabel(status: string): string {
   switch (status) {
@@ -72,8 +77,9 @@ export function formatVerifyMarkdown(ev: VerifyEvaluation, webUrl?: string): str
     `- **Against verdict on:** \`${ev.verdict_flight_id}\`${ev.verdict_id ? ` (verdict \`${ev.verdict_id}\`)` : ""}`,
   ];
   if (ev.why) {
-    lines.push(`- **Reason:** ${ev.why}`);
+    lines.push(`- **Reason:** ${mdCell(ev.why, 500)}`);
   }
+  if (ev.passed) lines.push("", ONE_FLIGHT);
 
   if (ev.results.length > 0) {
     lines.push("", "| Expectation | Kind | Outcome | Before | This Flight | Notes |");
@@ -88,7 +94,7 @@ export function formatVerifyMarkdown(ev: VerifyEvaluation, webUrl?: string): str
   if (ev.other_verdicts && ev.other_verdicts.length > 0) {
     lines.push("", "**Other verdicts on the earlier flight:**");
     for (const o of ev.other_verdicts) {
-      lines.push(`- \`${o.verdict_id}\`: ${o.problem}`);
+      lines.push(`- \`${o.verdict_id}\`: ${mdCell(o.problem, 300)}`);
     }
   }
 
@@ -106,6 +112,7 @@ export function formatVerifyHuman(ev: VerifyEvaluation, styler: Styler, webUrl?:
   if (ev.why) {
     lines.push(`Reason:           ${ev.why}`);
   }
+  if (ev.passed) lines.push(ONE_FLIGHT);
   if (ev.results.length > 0) {
     lines.push("");
     const rows = ev.results.map((r) => [

@@ -135,8 +135,6 @@ export interface Coverage {
   not_logged: string[];
   incomplete: string[];
   not_applicable: string[];
-  not_exercised?: string[];
-  error?: string[];
   sync?: SyncStatus | null;
 }
 
@@ -437,6 +435,10 @@ export function normalizeApiBaseUrl(rawUrl: string): string {
   return `${trimmed}/v1`;
 }
 
+function vehicleManifest(vehicle?: string): { vehicle_id: string } | undefined {
+  return vehicle ? { vehicle_id: vehicle } : undefined;
+}
+
 export class FlightAssistantClient {
   readonly baseUrl: string;
   private readonly apiKey: string;
@@ -521,8 +523,8 @@ export class FlightAssistantClient {
     );
   }
 
-  async createFlightFromUrl(url: string, filename?: string): Promise<Flight> {
-    const payload: Record<string, string> = { url };
+  async createFlightFromUrl(url: string, filename?: string, vehicle?: string): Promise<Flight> {
+    const payload: Record<string, unknown> = { url, manifest: vehicleManifest(vehicle) };
     if (filename && filename.trim()) {
       payload.filename = filename.trim();
     }
@@ -533,17 +535,18 @@ export class FlightAssistantClient {
   }
 
   /** With `sha256`, a log uploaded with the same `sha256` before comes back as that flight instead of a new one. */
-  async requestPresignedUpload(filename: string, size: number, sha256?: string): Promise<Flight> {
+  async requestPresignedUpload(filename: string, size: number, sha256?: string, vehicle?: string): Promise<Flight> {
     return this.requestJson<Flight>("/flights", {
       method: "POST",
-      body: JSON.stringify({ filename, size, sha256 }),
+      body: JSON.stringify({ filename, size, sha256, manifest: vehicleManifest(vehicle) }),
     });
   }
 
-  async uploadFlightMultipart(filePath: string, sha256?: string): Promise<Flight> {
+  async uploadFlightMultipart(filePath: string, sha256?: string, vehicle?: string): Promise<Flight> {
     const bytes = await readFile(filePath);
     const form = new FormData();
     if (sha256) form.append("sha256", sha256);
+    if (vehicle) form.append("manifest", JSON.stringify(vehicleManifest(vehicle)));
     form.append("file", new Blob([bytes], { type: "application/octet-stream" }), basename(filePath));
     return this.requestJson<Flight>("/flights", {
       method: "POST",
@@ -584,11 +587,12 @@ export class FlightAssistantClient {
   /**
    * Upload a local .ulg file using presigned R2 URLs when available,
    * falling back to direct multipart upload for local dev setups without R2.
+   * `vehicle` names the vehicle when the log does not, as with simulators; the board's own id in the log wins.
    */
-  async uploadLocalFile(filePath: string, size: number, sha256?: string): Promise<Flight> {
+  async uploadLocalFile(filePath: string, size: number, sha256?: string, vehicle?: string): Promise<Flight> {
     const filename = basename(filePath);
     try {
-      const created = await this.requestPresignedUpload(filename, size, sha256);
+      const created = await this.requestPresignedUpload(filename, size, sha256, vehicle);
       if (created.upload) {
         await this.putToPresignedUrl(created.upload, filePath);
         return await this.processFlight(created.id);
@@ -603,7 +607,7 @@ export class FlightAssistantClient {
           err.code === "storage_not_configured") &&
         size < 100 * 1024 * 1024
       ) {
-        return this.uploadFlightMultipart(filePath, sha256);
+        return this.uploadFlightMultipart(filePath, sha256, vehicle);
       }
       throw err;
     }

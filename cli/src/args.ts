@@ -67,7 +67,7 @@ export interface ParsedCliArgs {
   failOnNotEvaluated: boolean;
   requireChecks: string[];
   evalOut?: string;
-  sarifOut?: string;
+  vehicle?: string;
   verdictFlight?: string;
   verdictId?: string;
   compareWith?: string;
@@ -181,7 +181,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   const ignore: string[] = [];
   let waiversFile: string | undefined;
   let evalOut: string | undefined;
-  let sarifOut: string | undefined;
+  let vehicle: string | undefined;
   let verdictFlight: string | undefined;
   let verdictId: string | undefined;
   let compareWith: string | undefined;
@@ -271,8 +271,8 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     "--eval-out": (v) => {
       evalOut = v;
     },
-    "--sarif": (v) => {
-      sarifOut = v.trim();
+    "--vehicle": (v) => {
+      vehicle = v.trim();
     },
     "--require-checks": (v) => {
       requireChecks.push(
@@ -530,7 +530,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     failOnNotEvaluated,
     requireChecks,
     evalOut,
-    sarifOut,
+    vehicle,
     verdictFlight,
     verdictId,
     compareWith,
@@ -663,9 +663,8 @@ Report Filtering & Formatting Options:
   --ignore <globs>          Comma-separated finding IDs/titles (* globs, optional ;expires=YYYY-MM-DD;issue=#id)
   --waivers-file <path>     JSON file of ignore waivers (string[] or { pattern, expires?, issue?, reason? }[])
   --fail-on-not-evaluated   Exit 3 when coverage.not_logged or incomplete is non-empty
-  --require-checks <globs>  Exit 3 when any matching check/capability is not evaluated
-  --eval-out <file.json>    Write machine-readable gate evaluation JSON (verdict, counts, reasons)
-  --sarif <file.sarif>      Write SARIF 2.1.0 report for GitHub Code Scanning / audit archives`;
+  --require-checks <globs>  Exit 3 when one of these areas was not evaluated (names: coverage in 'fa report --json')
+  --eval-out <file.json>    Write machine-readable gate evaluation JSON (verdict, counts, reasons)`;
 
 const COMMAND_HELP: Record<string, string> = {
   demo: `Usage: fa demo [report options]
@@ -754,6 +753,7 @@ Upload Options:
   --baseline-file <path>    Path to pinned baselines JSON (default: .flightassistant/baselines.json)
   --promote-baseline <tag>  On passing CI gate, pin this flight ID under <tag> in --baseline-file
   --label <name>            Set display label on uploaded flight(s)
+  --vehicle <name>          Vehicle of the uploaded log(s), when the log does not say (simulators)
   --filename <name>         Optional filename hint when importing from a URL
   --no-wait                 Print flight ID(s) immediately without waiting for analysis
   --timeout <sec>           Max seconds to wait per flight (default: 180)
@@ -936,11 +936,16 @@ Examples:
 Print shell tab-completion script to stdout.`,
   verify: `Usage: fa verify <file.ulg|flight_id> --verdict-flight <earlier_flight_id> [options]
 
-Verify whether a later flight shows that a confirmed problem recorded on an earlier flight is gone.
+Check whether a later flight still shows the problem that was recorded on an earlier flight.
+Both flights must be of the same vehicle. Simulator logs do not say which vehicle flew, so upload
+both with the same --vehicle name ('fa analyze' takes it too).
+
+"fixed" means the problem was not seen on this one flight. A problem that comes and goes needs more flights.
 
 Options:
   --verdict-flight <id>     Earlier flight ID whose verdict is being verified (required)
   --verdict-id <id>         Specific verdict ID when that flight has several
+  --vehicle <name>          Vehicle of the uploaded log, when the log does not say (simulators)
   --label <text>            Optional label when uploading a local .ulg file
   --timeout <sec>           Max seconds to wait for analysis (default: 300)
   --md / --json             Format output as Markdown or JSON

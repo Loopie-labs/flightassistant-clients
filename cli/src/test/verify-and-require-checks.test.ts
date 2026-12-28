@@ -8,7 +8,6 @@ import type { FlightReport } from "@flightassistant/client";
 import { commandUsageText, parseCliArgs } from "../args.js";
 import { runCli } from "../cli.js";
 import { evaluateGate } from "../report-filter.js";
-import { buildSarifLog } from "../sarif.js";
 import { buildVerifyEvaluation, formatVerifyMarkdown } from "../verify.js";
 
 function makeReport(overrides: Partial<FlightReport> = {}): FlightReport {
@@ -41,92 +40,52 @@ function makeReport(overrides: Partial<FlightReport> = {}): FlightReport {
     recommended_actions: [],
     coverage: {
       complete: false,
-      evaluated: ["attitude", "vibration", "navigation.geofence"],
-      not_logged: ["battery_status"],
-      incomplete: [],
-      not_applicable: ["fixed_wing"],
-      not_exercised: ["offboard.setpoint"],
+      evaluated: ["flight_context", "estimator", "propulsion", "crash", "control", "vibration", "navigation", "configuration"],
+      not_logged: ["electrical"],
+      incomplete: ["sensor_health"],
+      not_applicable: ["fixed_wing", "vtol"],
     },
     limitations: [],
     ...overrides,
   };
 }
 
-test("evaluateGate requireChecks passes when all matching checks are evaluated", () => {
-  const ev = evaluateGate(makeReport(), {
-    failOn: "none",
-    requireChecks: ["attitude", "navigation.*"],
-  });
+const missing = (requireChecks: string[]) =>
+  evaluateGate(makeReport(), { failOn: "none", requireChecks }).missing_required_checks;
+
+test("a required area that was evaluated passes, by name or by pattern", () => {
+  const ev = evaluateGate(makeReport(), { failOn: "none", requireChecks: ["control", "nav*"] });
   assert.equal(ev.failed, false);
   assert.deepEqual(ev.missing_required_checks, []);
 });
 
-test("evaluateGate requireChecks fails on not_logged, not_exercised, or absent checks", () => {
-  const ev = evaluateGate(makeReport(), {
-    failOn: "none",
-    requireChecks: ["battery_*", "offboard.*", "estimator.ekf2"],
-  });
+test("a required area that was not logged or not finished fails, with the reason", () => {
+  assert.deepEqual(missing(["electrical", "sensor_*"]), ["electrical (not_logged)", "sensor_health (incomplete)"]);
+});
+
+test("a name the report does not have fails and says which names it has", () => {
+  const ev = evaluateGate(makeReport(), { failOn: "none", requireChecks: ["attitude"] });
   assert.equal(ev.failed, true);
-  assert.equal(ev.missing_required_checks.length, 3);
-  assert.ok(ev.missing_required_checks.some((s) => s.includes("battery_status (not_logged)")));
-  assert.ok(ev.missing_required_checks.some((s) => s.includes("offboard.setpoint (not_exercised)")));
-  assert.ok(ev.missing_required_checks.some((s) => s.includes("estimator.ekf2 (not_evaluated)")));
-  assert.equal(ev.annotations.filter((a) => a.level === "error").length, 3);
+  assert.match(ev.failure_reasons[0], /attitude.*no such area.*control, vibration.*electrical.*fixed_wing/);
+  assert.match(ev.annotations[0].message, /control, vibration/);
 });
 
-test("buildSarifLog emits SARIF 2.1.0, excludes waived findings, and includes missing checks", () => {
-  const report = makeReport();
-  const evaluation = evaluateGate(report, {
-    failOn: "none",
-    ignore: ["vibration.*"],
-    requireChecks: ["offboard.*"],
-  });
-  const sarif = buildSarifLog(
-    [{ report, filePath: "./flight-logs/test.ulg", evaluation }],
-    "1.8.0"
-  );
-
-  assert.equal(sarif.version, "2.1.0");
-  assert.equal(sarif.runs.length, 1);
-  assert.equal(sarif.runs[0].tool.driver.name, "FlightAssistant");
-  assert.equal(sarif.runs[0].tool.driver.version, "1.8.0");
-
-  const ruleIds = sarif.runs[0].results.map((r) => r.ruleId);
-  // vibration.imu_high was waived; battery.sag_minor + coverage gap remain
-  assert.ok(!ruleIds.includes("vibration.imu_high"));
-  assert.ok(ruleIds.includes("battery.sag_minor"));
-  assert.ok(ruleIds.includes("coverage.required_check_missing"));
-
-  const bat = sarif.runs[0].results.find((r) => r.ruleId === "battery.sag_minor")!;
-  assert.equal(bat.level, "warning");
-  assert.equal(bat.locations[0].physicalLocation.artifactLocation.uri, "flight-logs/test.ulg");
-  assert.equal(bat.properties.analyzer_version, "2.5.0");
-
-  // Absolute paths outside cwd are normalized to a clean relative URI (no leading slash)
-  const sarifAbs = buildSarifLog([{ report, filePath: "/tmp/some-runner/after.ulg" }], "1.8.0");
-  const uriAbs = sarifAbs.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri;
-  assert.ok(!uriAbs.startsWith("/") && !uriAbs.startsWith(".."));
-  assert.equal(uriAbs, "flights/after.ulg");
+test("an area that does not apply fails only when it is asked for by name", () => {
+  assert.deepEqual(missing(["fixed_wing"]), ["fixed_wing (not_applicable)"]);
+  assert.deepEqual(missing(["*"]), ["electrical (not_logged)", "sensor_health (incomplete)"]);
 });
 
-test("commandUsageText returns verify help and requireChecks reports not_applicable", () => {
-  assert.match(commandUsageText("verify"), /--verdict-flight/);
-  const ev = evaluateGate(makeReport(), { failOn: "none", requireChecks: ["fixed_wing"] });
-  assert.equal(ev.failed, true);
-  assert.ok(ev.missing_required_checks.includes("fixed_wing (not_applicable)"));
-});
-
-test("parseCliArgs parses --require-checks, --sarif, and verify command flags", () => {
+test("parseCliArgs parses --require-checks, --vehicle and verify command flags", () => {
   const p1 = parseCliArgs([
     "analyze",
     "flight.ulg",
     "--require-checks",
-    "navigation.*,offboard.*",
-    "--sarif",
-    "out/results.sarif",
+    "navigation, control",
+    "--vehicle",
+    "sim-x500",
   ]);
-  assert.deepEqual(p1.requireChecks, ["navigation.*", "offboard.*"]);
-  assert.equal(p1.sarifOut, "out/results.sarif");
+  assert.deepEqual(p1.requireChecks, ["navigation", "control"]);
+  assert.equal(p1.vehicle, "sim-x500");
 
   const p2 = parseCliArgs([
     "verify",
@@ -165,6 +124,7 @@ test("buildVerifyEvaluation and formatVerifyMarkdown handle fixed and still_ther
   assert.match(mdFixed, /\*\*FIXED\*\*/);
   assert.match(mdFixed, /38\.2/);
   assert.match(mdFixed, /11\.4/);
+  assert.match(mdFixed, /not seen on this one flight/);
 
   const notTestedEv = buildVerifyEvaluation(
     { status: "not_tested", why: "Different vehicle hardware ID", results: [] },
@@ -173,6 +133,9 @@ test("buildVerifyEvaluation and formatVerifyMarkdown handle fixed and still_ther
   assert.equal(notTestedEv.passed, false);
   assert.match(formatVerifyMarkdown(notTestedEv), /\*\*NOT TESTED\*\*/);
   assert.match(formatVerifyMarkdown(notTestedEv), /Different vehicle hardware ID/);
+  assert.doesNotMatch(formatVerifyMarkdown(notTestedEv), /this one flight/);
+  // An answer we do not understand is an error, not "not tested".
+  assert.throws(() => buildVerifyEvaluation({} as never, { flightId: "a", verdictFlightId: "b" }), /no status/);
 });
 
 test("fa verify calls POST /tools/verify_fix, writes --eval-out, and exits 0 (fixed) vs 3 (still_there)", async () => {
@@ -254,4 +217,63 @@ test("fa verify calls POST /tools/verify_fix, writes --eval-out, and exits 0 (fi
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("--vehicle travels with the upload, by presigned address and by multipart", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "fa-vehicle-test-"));
+  const log = path.join(tmpDir, "after.ulg");
+  fs.writeFileSync(log, Buffer.concat([Buffer.from([0x55, 0x4c, 0x6f, 0x67, 0x01, 0x12, 0x35, 0x01]), Buffer.alloc(64)]));
+  for (const presigned of [true, false]) {
+    const seen: string[] = [];
+    const server = http.createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(Buffer.from(c));
+      const send = (status: number, body: unknown) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      const base = `http://${req.headers.host}`;
+      if (req.method === "PUT") return send(200, {});
+      if (req.url === "/v1/tools/verify_fix") return send(200, { result: { status: "fixed", results: [] } });
+      if (req.url === "/v1/flights/f2/process") return send(202, { id: "f2", status: "ready" });
+      const text = Buffer.concat(chunks).toString("latin1");
+      if (!presigned && String(req.headers["content-type"]).includes("json")) {
+        return send(501, { error: { code: "uploads_unavailable", message: "no storage" } });
+      }
+      seen.push(text);
+      return presigned
+        ? send(201, { id: "f2", status: "awaiting_upload", upload: { url: `${base}/put`, method: "PUT", headers: {} } })
+        : send(202, { id: "f2", status: "ready" });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    try {
+      const port = (server.address() as { port: number }).port;
+      const run = (args: string[]) =>
+        runCli(["verify", log, "--verdict-flight", "f1", "--quiet", ...args], {
+          env: { FLIGHTASSISTANT_API_KEY: "fi_test_key", FLIGHTASSISTANT_API_URL: `http://127.0.0.1:${port}/v1`, FLIGHTASSISTANT_NO_UPDATE_CHECK: "1" },
+          stdout: () => {},
+          stderr: () => {},
+          isTty: false,
+        });
+      assert.equal(await run(["--vehicle", "sim-x500"]), 0);
+      assert.equal(await run([]), 0);
+      assert.match(seen[0], /"vehicle_id":"sim-x500"/);
+      assert.doesNotMatch(seen[1], /manifest/);
+    } finally {
+      server.close();
+    }
+  }
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test("--vehicle is refused for a flight that exists already", async () => {
+  let said = "";
+  const code = await runCli(["verify", "flt-2", "--verdict-flight", "flt-1", "--vehicle", "sim-x500"], {
+    env: { FLIGHTASSISTANT_API_KEY: "fi_test_key", FLIGHTASSISTANT_NO_UPDATE_CHECK: "1" },
+    stdout: () => {},
+    stderr: (s) => { said += s; },
+    isTty: false,
+  });
+  assert.equal(code, 2);
+  assert.match(said, /being uploaded/);
 });

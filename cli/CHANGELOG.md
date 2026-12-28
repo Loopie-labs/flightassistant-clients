@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0
+
+- `fa verify <file.ulg|flight_id> --verdict-flight <id>` checks whether a later flight still shows the problem recorded on an earlier one. It exits 0 only when the answer is `fixed`, and 3 when it is `still_there`, `change_not_made` or `not_tested`.
+- `--vehicle <name>` for `fa analyze` and `fa verify` names the vehicle when the log does not, as with simulators. Flights can only be verified against each other when both are of the same vehicle. The board's own id in the log wins.
+- `--require-checks <names>` exits 3 when an area you name was not evaluated, for example `--require-checks control,vibration`. When the report has no such area, the message lists the names it has.
+
 ## 1.7.2
 
 - Flight comparisons show what the later flight could not test, with the reason, on a line of its own. Before, these were left out, so an earlier problem could drop from view without having been fixed.

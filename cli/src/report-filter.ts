@@ -653,8 +653,6 @@ export function evaluateGate(
     new Set([
       ...(report.coverage?.not_logged ?? []),
       ...(report.coverage?.incomplete ?? []),
-      ...(report.coverage?.not_exercised ?? []),
-      ...(report.coverage?.error ?? []),
     ])
   );
   if (options.failOnNotEvaluated && not_evaluated.length > 0) {
@@ -666,11 +664,10 @@ export function evaluateGate(
     const evaluated = report.coverage?.evaluated ?? [];
     const gapsByReason: Array<{ name: string; reason: string }> = [
       ...(report.coverage?.not_logged ?? []).map((name) => ({ name, reason: "not_logged" })),
-      ...(report.coverage?.not_exercised ?? []).map((name) => ({ name, reason: "not_exercised" })),
       ...(report.coverage?.incomplete ?? []).map((name) => ({ name, reason: "incomplete" })),
-      ...(report.coverage?.error ?? []).map((name) => ({ name, reason: "error" })),
-      ...(report.coverage?.not_applicable ?? []).map((name) => ({ name, reason: "not_applicable" })),
     ];
+    const notApplicable = report.coverage?.not_applicable ?? [];
+    const known = [...evaluated, ...gapsByReason.map((g) => g.name), ...notApplicable];
 
     for (const rawPattern of options.requireChecks) {
       const pattern = rawPattern.trim();
@@ -678,6 +675,10 @@ export function evaluateGate(
       const re = globToRegExp(pattern);
       const matchedGaps = gapsByReason.filter((g) => re.test(g.name));
       const matchedEval = evaluated.filter((name) => re.test(name));
+      if (matchedGaps.length === 0 && matchedEval.length === 0) {
+        // "*" must not fail a multicopter for having no wings; asking for "fixed_wing" by name must.
+        matchedGaps.push(...notApplicable.filter((name) => re.test(name)).map((name) => ({ name, reason: "not_applicable" })));
+      }
 
       if (matchedGaps.length > 0) {
         for (const gap of matchedGaps) {
@@ -696,7 +697,7 @@ export function evaluateGate(
           `require-checks (${pattern}): ${matchedGaps.map((g) => `${g.name} [${g.reason}]`).join(", ")}`
         );
       } else if (matchedEval.length === 0) {
-        const entry = `${pattern} (not_evaluated)`;
+        const entry = `${pattern} (no such area)`;
         if (!missing_required_checks.includes(entry)) {
           missing_required_checks.push(entry);
         }
@@ -704,9 +705,9 @@ export function evaluateGate(
           level: "error",
           id: pattern,
           severity: "high",
-          message: `[COVERAGE] Required check '${pattern}' was not evaluated in this flight`,
+          message: `[COVERAGE] No area of this report matches '${pattern}'. It has: ${known.join(", ") || "none"}`,
         });
-        failure_reasons.push(`require-checks (${pattern}): not evaluated`);
+        failure_reasons.push(`require-checks (${pattern}): no such area; this report has ${known.join(", ") || "none"}`);
       }
     }
   }
