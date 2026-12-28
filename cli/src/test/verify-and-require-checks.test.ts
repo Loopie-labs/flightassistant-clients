@@ -277,3 +277,54 @@ test("--vehicle is refused for a flight that exists already", async () => {
   assert.equal(code, 2);
   assert.match(said, /being uploaded/);
 });
+
+test("verify and compare wait while the server loads an older flight, and give up at --timeout", async () => {
+  let refusals = 0;
+  let calls = 0;
+  let code = "flight_not_ready";
+  const server = http.createServer((req, res) => {
+    req.resume();
+    calls += 1;
+    if (refusals-- > 0) {
+      res.writeHead(409, { "Content-Type": "application/json", "Retry-After": "5" });
+      res.end(JSON.stringify({ error: { code, message: "not now" } }));
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(req.url?.endsWith("verify_fix") ? { result: { status: "fixed", results: [] } } : {}));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as { port: number }).port;
+  const waits: number[] = [];
+  const run = (args: string[]) => {
+    calls = 0;
+    waits.length = 0;
+    return runCli(args, {
+      env: {
+        FLIGHTASSISTANT_API_KEY: "fi_test_key",
+        FLIGHTASSISTANT_API_URL: `http://127.0.0.1:${port}/v1`,
+        FLIGHTASSISTANT_NO_UPDATE_CHECK: "1",
+      },
+      stdout: () => {},
+      stderr: () => {},
+      isTty: false,
+      sleep: async (ms: number) => { waits.push(ms); },
+    });
+  };
+  try {
+    for (const args of [["verify", "later", "--verdict-flight", "old"], ["compare", "old", "later", "--json"]]) {
+      refusals = 2;
+      assert.equal(await run(args), 0, args[0]);
+      assert.deepEqual(waits, [5000, 5000]);
+    }
+    refusals = 9;
+    assert.equal(await run(["verify", "later", "--verdict-flight", "old", "--timeout", "3"]), 1);
+    assert.equal(calls, 1, "the next try would come after the timeout");
+    refusals = 1;
+    code = "flight_failed";
+    assert.equal(await run(["verify", "later", "--verdict-flight", "old"]), 1);
+    assert.equal(calls, 1, "a flight that failed does not get better by waiting");
+  } finally {
+    server.close();
+  }
+});

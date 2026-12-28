@@ -364,9 +364,10 @@ async function resolveBaselineComparison(
   flightId: string,
   includeCalibration: boolean,
   io: CliIo,
-  quiet: boolean,
+  parsed: ParsedCliArgs,
   baselineFile: string = DEFAULT_BASELINE_FILE
 ): Promise<Record<string, unknown> | undefined> {
+  const quiet = parsed.quiet || parsed.outputFormat === "json";
   let baselineId = baselineSpec.trim();
   if (baselineId.toLowerCase().startsWith("tag:")) {
     const tag = baselineId.slice(4).trim();
@@ -395,11 +396,36 @@ async function resolveBaselineComparison(
     }
     baselineId = prev.id;
   }
-  return client.compareFlights({
+  const request = {
     flight_id_a: baselineId,
     flight_id_b: flightId,
     ignore_calibration_params: !includeCalibration,
-  });
+  };
+  return whenLoaded(() => client.compareFlights(request), parsed, io);
+}
+
+/**
+ * The server keeps only recent flights at hand and loads an older one again when it is asked for. Until then it
+ * answers "try again in N seconds": do that, for as long as --timeout allows.
+ */
+async function whenLoaded<T>(call: () => Promise<T>, parsed: ParsedCliArgs, io: CliIo): Promise<T> {
+  const sleep = io.sleep ?? ((ms: number) => abortableSleep(ms, io.stopSignal));
+  const deadline = Date.now() + parsed.timeoutS * 1000;
+  let told = false;
+  while (true) {
+    try {
+      return await call();
+    } catch (err) {
+      const loading = err instanceof ApiError && (err.code === "flight_not_ready" || err.code === "temporarily_unavailable");
+      const waitMs = loading ? Math.max(1, Number(err.retryAfter) || 5) * 1000 : 0;
+      if (!loading || io.stopSignal?.aborted || Date.now() + waitMs > deadline) throw err;
+      if (!told && !parsed.quiet && parsed.outputFormat !== "json") {
+        io.stderr("Waiting for the server to load an earlier flight...\n");
+      }
+      told = true;
+      await sleep(waitMs);
+    }
+  }
 }
 
 /**
@@ -1093,7 +1119,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
               readyFlight.id,
               parsed.includeCalibration,
               io,
-              parsed.quiet || parsed.outputFormat === "json",
+              parsed,
               parsed.baselineFile || DEFAULT_BASELINE_FILE
             );
           }
@@ -1351,11 +1377,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         io.stderr("Usage: fa compare <flight_id_a> <flight_id_b> [--md|--json] [--fail-on <level>]\n");
         return 2;
       }
-      const result = await client.compareFlights({
+      const request = {
         flight_id_a: flightA,
         flight_id_b: flightB,
         ignore_calibration_params: !parsed.includeCalibration,
-      });
+      };
+      const result = await whenLoaded(() => client.compareFlights(request), parsed, io);
       const text =
         parsed.outputFormat === "json"
           ? JSON.stringify(result, null, 2) + "\n"
@@ -1975,11 +2002,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         flightId = readyFlight.id;
       }
 
-      const verifyRes = await client.verifyFix({
+      const request = {
         flight_id: flightId,
         verdict_flight_id: parsed.verdictFlight,
         ...(parsed.verdictId ? { verdict_id: parsed.verdictId } : {}),
-      });
+      };
+      const verifyRes = await whenLoaded(() => client.verifyFix(request), parsed, io);
       const evaluation = buildVerifyEvaluation(verifyRes, {
         flightId,
         verdictFlightId: parsed.verdictFlight,
