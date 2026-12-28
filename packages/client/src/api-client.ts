@@ -135,6 +135,8 @@ export interface Coverage {
   not_logged: string[];
   incomplete: string[];
   not_applicable: string[];
+  not_exercised?: string[];
+  error?: string[];
   sync?: SyncStatus | null;
 }
 
@@ -352,6 +354,26 @@ export interface FleetDigestWebhookResponse {
   badge: "HEALTHY" | "WATCH" | "ALERT";
   matched_alerts: number;
   reason: string;
+}
+
+export interface VerifyFixExpectationResult {
+  expectation: string;
+  kind: string;
+  stat?: string;
+  outcome: "met" | "not_met" | "not_tested" | string;
+  why?: string | null;
+  measured?: unknown;
+  before?: unknown;
+  window_s?: number | null;
+  [key: string]: unknown;
+}
+
+export interface VerifyFixResult {
+  status: "fixed" | "still_there" | "change_not_made" | "not_tested" | string;
+  results?: VerifyFixExpectationResult[];
+  why?: string | null;
+  other_verdicts?: Array<{ verdict_id: string; problem: string }>;
+  [key: string]: unknown;
 }
 
 export interface CompanionAttachResult {
@@ -837,6 +859,29 @@ export class FlightAssistantClient {
       method: "POST",
       body: JSON.stringify(body),
     });
+  }
+
+  async verifyFix(body: {
+    flight_id: string;
+    verdict_flight_id: string;
+    verdict_id?: string;
+  }): Promise<VerifyFixResult> {
+    const payload = {
+      flight_id: body.flight_id,
+      verdict_flight_id: body.verdict_flight_id,
+      ...(body.verdict_id ? { verdict_id: body.verdict_id } : {}),
+    };
+    const res = await this.requestJson<{ result?: VerifyFixResult } & Partial<VerifyFixResult>>(
+      "/tools/verify_fix",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+    if (res && typeof res === "object" && res.result && typeof res.result === "object") {
+      return res.result;
+    }
+    return res as VerifyFixResult;
   }
 
   async getAccountStatus(): Promise<AccountStatus> {

@@ -377,6 +377,7 @@ export interface GateEvaluation {
   waiver_warnings: string[];
   expired_waivers: IgnoreWaiver[];
   not_evaluated: string[];
+  missing_required_checks: string[];
   annotations: Array<{
     level: "error" | "warning";
     id: string;
@@ -529,6 +530,7 @@ export function evaluateGate(
     failIf?: string;
     ignore?: readonly string[];
     failOnNotEvaluated?: boolean;
+    requireChecks?: readonly string[];
     now?: Date;
   } = {}
 ): GateEvaluation {
@@ -648,10 +650,64 @@ export function evaluateGate(
   }
 
   const not_evaluated = Array.from(
-    new Set([...(report.coverage?.not_logged ?? []), ...(report.coverage?.incomplete ?? [])])
+    new Set([
+      ...(report.coverage?.not_logged ?? []),
+      ...(report.coverage?.incomplete ?? []),
+      ...(report.coverage?.not_exercised ?? []),
+      ...(report.coverage?.error ?? []),
+    ])
   );
   if (options.failOnNotEvaluated && not_evaluated.length > 0) {
     failure_reasons.push(`fail-on-not-evaluated: ${not_evaluated.join(", ")}`);
+  }
+
+  const missing_required_checks: string[] = [];
+  if (options.requireChecks && options.requireChecks.length > 0) {
+    const evaluated = report.coverage?.evaluated ?? [];
+    const gapsByReason: Array<{ name: string; reason: string }> = [
+      ...(report.coverage?.not_logged ?? []).map((name) => ({ name, reason: "not_logged" })),
+      ...(report.coverage?.not_exercised ?? []).map((name) => ({ name, reason: "not_exercised" })),
+      ...(report.coverage?.incomplete ?? []).map((name) => ({ name, reason: "incomplete" })),
+      ...(report.coverage?.error ?? []).map((name) => ({ name, reason: "error" })),
+    ];
+
+    for (const rawPattern of options.requireChecks) {
+      const pattern = rawPattern.trim();
+      if (!pattern) continue;
+      const re = globToRegExp(pattern);
+      const matchedGaps = gapsByReason.filter((g) => re.test(g.name));
+      const matchedEval = evaluated.filter((name) => re.test(name));
+
+      if (matchedGaps.length > 0) {
+        for (const gap of matchedGaps) {
+          const entry = `${gap.name} (${gap.reason})`;
+          if (!missing_required_checks.includes(entry)) {
+            missing_required_checks.push(entry);
+          }
+          annotations.push({
+            level: "error",
+            id: gap.name,
+            severity: "high",
+            message: `[COVERAGE] Required check '${gap.name}' matching '${pattern}' was ${gap.reason}`,
+          });
+        }
+        failure_reasons.push(
+          `require-checks (${pattern}): ${matchedGaps.map((g) => `${g.name} [${g.reason}]`).join(", ")}`
+        );
+      } else if (matchedEval.length === 0) {
+        const entry = `${pattern} (not_evaluated)`;
+        if (!missing_required_checks.includes(entry)) {
+          missing_required_checks.push(entry);
+        }
+        annotations.push({
+          level: "error",
+          id: pattern,
+          severity: "high",
+          message: `[COVERAGE] Required check '${pattern}' was not evaluated in this flight`,
+        });
+        failure_reasons.push(`require-checks (${pattern}): not evaluated`);
+      }
+    }
   }
 
   const failed = failure_reasons.length > 0;
@@ -664,6 +720,7 @@ export function evaluateGate(
     waiver_warnings,
     expired_waivers,
     not_evaluated,
+    missing_required_checks,
     annotations,
   };
 }

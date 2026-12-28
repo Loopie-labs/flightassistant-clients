@@ -27,6 +27,8 @@ import {
   validateLocalULogFile,
 } from "@flightassistant/client";
 import { createStyler, formatTable, shouldUseColor } from "./ansi.js";
+import { buildSarifLog, type SarifEntry } from "./sarif.js";
+import { buildVerifyEvaluation, formatVerifyHuman, formatVerifyMarkdown } from "./verify.js";
 import {
   evaluateFleetCheck,
   FLEET_FAIL_LEVELS,
@@ -272,7 +274,9 @@ function hasGateRules(parsed: ParsedCliArgs): boolean {
       parsed.ignore.length > 0 ||
       parsed.waiversFile ||
       parsed.failOnNotEvaluated ||
-      parsed.evalOut
+      parsed.requireChecks.length > 0 ||
+      parsed.evalOut ||
+      parsed.sarifOut
   );
 }
 
@@ -289,6 +293,7 @@ async function evaluateReportGate(report: FlightReport, parsed: ParsedCliArgs, i
     failIf: parsed.failIf,
     ignore,
     failOnNotEvaluated: parsed.failOnNotEvaluated,
+    requireChecks: parsed.requireChecks,
   });
   if (!parsed.quiet && parsed.outputFormat !== "json") {
     for (const warn of evalResult.waiver_warnings) {
@@ -311,6 +316,7 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
   const expiredWaivers: GateEvaluation["expired_waivers"] = [];
   const expiredKeys = new Set<string>();
   const notEval = new Set<string>();
+  const missingReq = new Set<string>();
   const annotations: GateEvaluation["annotations"] = [];
   for (const ev of evals) {
     counts.total += ev.finding_counts.total;
@@ -329,6 +335,7 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
       }
     }
     for (const gap of ev.not_evaluated) notEval.add(gap);
+    for (const m of ev.missing_required_checks ?? []) missingReq.add(m);
     annotations.push(...ev.annotations);
   }
   const failed = reasons.length > 0;
@@ -341,6 +348,7 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
     waiver_warnings: Array.from(waiverWarnings),
     expired_waivers: expiredWaivers,
     not_evaluated: Array.from(notEval),
+    missing_required_checks: Array.from(missingReq),
     annotations,
   };
 }
@@ -350,6 +358,14 @@ async function writeEvalJsonIfRequested(evalResult: GateEvaluation, parsed: Pars
   const outPath = resolve(parsed.evalOut);
   await mkdir(dirname(outPath), { recursive: true });
   await writeFile(outPath, JSON.stringify(evalResult, null, 2) + "\n", "utf8");
+}
+
+async function writeSarifIfRequested(entries: readonly SarifEntry[], parsed: ParsedCliArgs): Promise<void> {
+  if (!parsed.sarifOut) return;
+  const outPath = resolve(parsed.sarifOut);
+  await mkdir(dirname(outPath), { recursive: true });
+  const sarif = buildSarifLog(entries, PACKAGE_VERSION);
+  await writeFile(outPath, JSON.stringify(sarif, null, 2) + "\n", "utf8");
 }
 
 async function resolveBaselineComparison(
@@ -1094,6 +1110,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
           const evaluation = await evaluateReportGate(report, parsed, io);
           await writeEvalJsonIfRequested(evaluation, parsed);
+          await writeSarifIfRequested([{ report, filePath: target, evaluation }], parsed);
 
           if (parsed.promoteBaseline) {
             const baselinePath = parsed.baselineFile || DEFAULT_BASELINE_FILE;
@@ -1148,6 +1165,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       const jsonResults: Array<Record<string, unknown>> = [];
       const summaryRows: BatchSummaryRow[] = [];
       const batchEvals: GateEvaluation[] = [];
+      const batchSarifEntries: SarifEntry[] = [];
 
       for (const target of targets) {
         const summaryRow: BatchSummaryRow = { target: displayName(target) };
@@ -1206,6 +1224,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
           const evalResult = await evaluateReportGate(report, parsed, io);
           batchEvals.push(evalResult);
+          batchSarifEntries.push({ report, filePath: target, evaluation: evalResult });
 
           if (parsed.outputFormat === "json") {
             const filtered = filterReport(report, parsed.filterOptions);
@@ -1246,6 +1265,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
       if (batchEvals.length > 0) {
         await writeEvalJsonIfRequested(mergeGateEvaluations(batchEvals), parsed);
+      }
+      if (batchSarifEntries.length > 0) {
+        await writeSarifIfRequested(batchSarifEntries, parsed);
       }
 
       if (parsed.outputFormat === "json") {
@@ -1384,6 +1406,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       const webUrl = `${appUrl}/flights/${flightId}`;
       const evaluation = await evaluateReportGate(report, parsed, io);
       await writeEvalJsonIfRequested(evaluation, parsed);
+      await writeSarifIfRequested([{ report, evaluation }], parsed);
       const rendered = renderReportOutput(report, parsed, {
         color: useColor,
         webUrl,
@@ -1921,6 +1944,83 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
     if (parsed.command === "watch") {
       return await runWatch(parsed, io, client, appUrl);
+    }
+
+    if (parsed.command === "verify") {
+      const target = parsed.positional[0];
+      if (!target) {
+        io.stderr("Usage: fa verify <file.ulg|flight_id> --verdict-flight <earlier_flight_id> [--verdict-id <id>]\n");
+        return 2;
+      }
+      if (!parsed.verdictFlight) {
+        io.stderr("--verdict-flight <earlier_flight_id> is required for 'fa verify'.\n");
+        return 2;
+      }
+
+      let flightId = target;
+      const looksLikeFile =
+        /\.ulg$/i.test(target) ||
+        (await stat(resolve(target))
+          .then((s) => s.isFile())
+          .catch(() => false));
+
+      if (looksLikeFile) {
+        const validated = await validateLocalULogFile(target);
+        if (!parsed.quiet && parsed.outputFormat !== "json") {
+          io.stderr(
+            `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
+          );
+        }
+        let flight = await client.uploadLocalFile(validated.resolvedPath, validated.sizeBytes);
+        if (parsed.label) {
+          flight = await client.updateFlightLabel(flight.id, parsed.label);
+        }
+        const readyFlight =
+          flight.status === "ready"
+            ? flight
+            : await client.waitForFlightReady(flight.id, {
+                timeoutMs: parsed.timeoutS * 1000,
+                onPoll:
+                  !parsed.quiet && parsed.outputFormat !== "json"
+                    ? (f) => io.stderr(`Status: ${f.status}...\n`)
+                    : undefined,
+              });
+        flightId = readyFlight.id;
+      }
+
+      const verifyRes = await client.verifyFix({
+        flight_id: flightId,
+        verdict_flight_id: parsed.verdictFlight,
+        ...(parsed.verdictId ? { verdict_id: parsed.verdictId } : {}),
+      });
+      const evaluation = buildVerifyEvaluation(verifyRes, {
+        flightId,
+        verdictFlightId: parsed.verdictFlight,
+        verdictId: parsed.verdictId,
+      });
+
+      if (parsed.evalOut) {
+        const outPath = resolve(parsed.evalOut);
+        await mkdir(dirname(outPath), { recursive: true });
+        await writeFile(outPath, JSON.stringify(evaluation, null, 2) + "\n", "utf8");
+      }
+
+      const webUrl = `${appUrl}/flights/${flightId}`;
+      const rendered =
+        parsed.outputFormat === "json"
+          ? JSON.stringify(evaluation, null, 2) + "\n"
+          : parsed.outputFormat === "markdown"
+            ? formatVerifyMarkdown(evaluation, webUrl)
+            : formatVerifyHuman(evaluation, styler, webUrl);
+      await writeTextOutput(rendered, parsed, io, "verify");
+
+      if (!evaluation.passed) {
+        if (!parsed.quiet && parsed.outputFormat !== "json") {
+          io.stderr(`Fix verification did not pass (status: ${evaluation.status}).\n`);
+        }
+        return 3;
+      }
+      return 0;
     }
 
     if (parsed.command === "fleet") {
