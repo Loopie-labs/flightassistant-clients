@@ -4,7 +4,8 @@
  */
 
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
-import { realpathSync, type Dirent } from "node:fs";
+import { createReadStream, realpathSync, type Dirent } from "node:fs";
+import { createHash } from "node:crypto";
 import { basename, dirname, extname, resolve } from "node:path";
 import * as readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
@@ -68,6 +69,8 @@ import {
   type BatchSummaryRow,
 } from "./forensics.js";
 import { countBySeverity, evaluateFailOn, evaluateGate, filterReport, parseFailOnSeverity, severityRank, type GateEvaluation } from "./report-filter.js";
+import { buildInvestigateUrl } from "./investigate-link.js";
+import { buildSarifLog, type SarifEntry } from "./sarif.js";
 import {
   DEFAULT_BASELINE_FILE,
   loadWaiversFile,
@@ -215,6 +218,9 @@ function renderReportOutput(
             flight: options.flight,
             report: reportOut,
             url: options.webUrl,
+            ...(options.evaluation?.failed && options.evaluation.investigate_url
+              ? { investigate_url: options.evaluation.investigate_url }
+              : {}),
             ...(options.share ? { share: options.share } : {}),
             ...(options.evaluation ? { evaluation: options.evaluation } : {}),
             ...(options.comparison ? { comparison: options.comparison } : {}),
@@ -337,6 +343,7 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
     annotations.push(...ev.annotations);
   }
   const failed = reasons.length > 0;
+  const firstInvestigateUrl = evals.find((ev) => ev.failed && ev.investigate_url)?.investigate_url;
   return {
     verdict: failed ? "fail" : "pass",
     failed,
@@ -348,7 +355,49 @@ function mergeGateEvaluations(evals: readonly GateEvaluation[]): GateEvaluation 
     not_evaluated: Array.from(notEval),
     missing_required_checks: Array.from(missingReq),
     annotations,
+    ...(evals.length === 1
+      ? {
+          flight_id: evals[0].flight_id,
+          analyzer_version: evals[0].analyzer_version,
+          ...(evals[0].input_sha256 ? { input_sha256: evals[0].input_sha256 } : {}),
+        }
+      : {}),
+    ...(firstInvestigateUrl ? { investigate_url: firstInvestigateUrl } : {}),
   };
+}
+
+async function computeFileSha256(filePath: string): Promise<string> {
+  return await new Promise<string>((resolveHash, rejectHash) => {
+    const hash = createHash("sha256");
+    const stream = createReadStream(filePath);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("error", rejectHash);
+    stream.on("end", () => resolveHash(hash.digest("hex")));
+  });
+}
+
+function enrichEvaluation(
+  evaluation: GateEvaluation,
+  report: FlightReport,
+  webUrl: string,
+  options: { inputSha256?: string; comparison?: Record<string, unknown> } = {}
+): GateEvaluation {
+  const investigateUrl = buildInvestigateUrl(webUrl, report, evaluation, options.comparison);
+  return {
+    ...evaluation,
+    flight_id: report.flight_id,
+    analyzer_version: report.analyzer_version ?? null,
+    ...(options.inputSha256 ? { input_sha256: options.inputSha256 } : {}),
+    ...(investigateUrl ? { investigate_url: investigateUrl } : {}),
+  };
+}
+
+async function writeSarifIfRequested(entries: readonly SarifEntry[], parsed: ParsedCliArgs): Promise<void> {
+  if (!parsed.sarif) return;
+  const outPath = resolve(parsed.sarif);
+  await mkdir(dirname(outPath), { recursive: true });
+  const sarif = buildSarifLog(entries, PACKAGE_VERSION);
+  await writeFile(outPath, JSON.stringify(sarif, null, 2) + "\n", "utf8");
 }
 
 async function writeEvalJsonIfRequested(evalResult: GateEvaluation, parsed: ParsedCliArgs): Promise<void> {
@@ -1052,6 +1101,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         }
         try {
           let flight: Flight;
+          let inputSha256: string | undefined;
           const isUrl = /^https?:\/\//i.test(target);
           if (isUrl) {
             if (!parsed.quiet && parsed.outputFormat !== "json") {
@@ -1060,6 +1110,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             flight = await client.createFlightFromUrl(target, parsed.filename, parsed.vehicle);
           } else {
             const validated = await validateLocalULogFile(target);
+            if (parsed.evalOut || parsed.sarif) {
+              inputSha256 = await computeFileSha256(validated.resolvedPath);
+            }
             if (!parsed.quiet && parsed.outputFormat !== "json") {
               io.stderr(
                 `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
@@ -1124,8 +1177,25 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             );
           }
 
-          const evaluation = await evaluateReportGate(report, parsed, io);
+          const rawEvaluation = await evaluateReportGate(report, parsed, io);
+          const evaluation = enrichEvaluation(rawEvaluation, report, webUrl, {
+            inputSha256,
+            comparison,
+          });
           await writeEvalJsonIfRequested(evaluation, parsed);
+          await writeSarifIfRequested(
+            [
+              {
+                report,
+                filePath: isUrl ? undefined : target,
+                evaluation: hasGateRules(parsed) ? evaluation : undefined,
+                inputSha256,
+                webUrl,
+                investigateUrl: evaluation.investigate_url,
+              },
+            ],
+            parsed
+          );
 
           if (parsed.promoteBaseline) {
             const baselinePath = parsed.baselineFile || DEFAULT_BASELINE_FILE;
@@ -1180,12 +1250,14 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       const jsonResults: Array<Record<string, unknown>> = [];
       const summaryRows: BatchSummaryRow[] = [];
       const batchEvals: GateEvaluation[] = [];
+      const sarifEntries: SarifEntry[] = [];
 
       for (const target of targets) {
         const summaryRow: BatchSummaryRow = { target: displayName(target) };
         summaryRows.push(summaryRow);
         try {
           let flight: Flight;
+          let inputSha256: string | undefined;
           const isUrl = /^https?:\/\//i.test(target);
           if (isUrl) {
             if (!parsed.quiet && parsed.outputFormat !== "json") {
@@ -1194,6 +1266,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             flight = await client.createFlightFromUrl(target, parsed.filename, parsed.vehicle);
           } else {
             const validated = await validateLocalULogFile(target);
+            if (parsed.evalOut || parsed.sarif) {
+              inputSha256 = await computeFileSha256(validated.resolvedPath);
+            }
             if (!parsed.quiet && parsed.outputFormat !== "json") {
               io.stderr(
                 `Uploading ${validated.resolvedPath} (${(validated.sizeBytes / (1024 * 1024)).toFixed(2)} MB)...\n`
@@ -1236,8 +1311,17 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
             share = await client.createShare(readyFlight.id, parsed.expiresDays);
           }
 
-          const evalResult = await evaluateReportGate(report, parsed, io);
+          const rawEvalResult = await evaluateReportGate(report, parsed, io);
+          const evalResult = enrichEvaluation(rawEvalResult, report, webUrl, { inputSha256 });
           batchEvals.push(evalResult);
+          sarifEntries.push({
+            report,
+            filePath: isUrl ? undefined : target,
+            evaluation: hasGateRules(parsed) ? evalResult : undefined,
+            inputSha256,
+            webUrl,
+            investigateUrl: evalResult.investigate_url,
+          });
 
           if (parsed.outputFormat === "json") {
             const filtered = filterReport(report, parsed.filterOptions);
@@ -1246,6 +1330,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
               flight: readyFlight,
               report: filtered.applyToJson(report),
               url: webUrl,
+              ...(evalResult.failed && evalResult.investigate_url
+                ? { investigate_url: evalResult.investigate_url }
+                : {}),
               ...(share ? { share } : {}),
               ...(hasGateRules(parsed) ? { evaluation: evalResult } : {}),
             });
@@ -1278,6 +1365,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
       if (batchEvals.length > 0) {
         await writeEvalJsonIfRequested(mergeGateEvaluations(batchEvals), parsed);
+      }
+      if (sarifEntries.length > 0) {
+        await writeSarifIfRequested(sarifEntries, parsed);
       }
 
       if (parsed.outputFormat === "json") {

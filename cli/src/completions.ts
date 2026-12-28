@@ -112,7 +112,7 @@ _flightassistant_complete() {
   case "\${cmd}" in
     analyze|upload)
       if [[ "\${cur}" == -* ]]; then
-        COMPREPLY=( $(compgen -W "${REPORT_FLAGS.join(" ")} --fail-if --ignore --waivers-file --fail-on-not-evaluated --require-checks --eval-out --vehicle --companion --compare-with --baseline-file --promote-baseline --label --filename --no-wait --timeout --open --share --expires --quiet --recursive" -- "\${cur}") )
+        COMPREPLY=( $(compgen -W "${REPORT_FLAGS.join(" ")} --fail-if --ignore --waivers-file --fail-on-not-evaluated --require-checks --eval-out --sarif --vehicle --companion --compare-with --baseline-file --promote-baseline --label --filename --no-wait --timeout --open --share --expires --quiet --recursive" -- "\${cur}") )
       else
         COMPREPLY=( $(compgen -f -X '!*.ulg' -- "\${cur}") $(compgen -d -- "\${cur}") )
       fi
@@ -252,7 +252,8 @@ _flightassistant() {
         '--json[JSON output]' \
         '-o[Write output to file]:file:_files' \
         '--out[Write output to file]:file:_files' \
-        '--fail-on[Exit 3 at threshold]:level:(critical high medium low none)'
+        '--fail-on[Exit 3 at threshold]:level:(critical high medium low none)' \
+        '--sarif[Write SARIF 2.1.0 report]:file:_files'
       ;;
     report|findings)
       _arguments \
@@ -337,6 +338,7 @@ for bin in fa flightassistant
   complete -c $bin -n "__fish_seen_subcommand_from compare" -l include-calibration -d "Include calibration params"
   complete -c $bin -n "__fish_seen_subcommand_from compare" -l fail-on -xa "critical high medium low none"
   complete -c $bin -n "__fish_seen_subcommand_from analyze upload" -s r -l recursive -d "Include subfolders"
+  complete -c $bin -n "__fish_seen_subcommand_from analyze upload" -l sarif -r -d "Write SARIF 2.1.0 report"
   complete -c $bin -n "__fish_seen_subcommand_from completion" -xa "bash zsh fish"
 end
 `;
