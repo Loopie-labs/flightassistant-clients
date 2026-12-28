@@ -3,6 +3,7 @@
  * Compatible with GitHub Code Scanning (`github/codeql-action/upload-sarif`) and audit archives.
  */
 
+import { basename, isAbsolute, relative } from "node:path";
 import type { FlightReport } from "@flightassistant/client";
 import { normalizeSeverity, type GateEvaluation } from "./report-filter.js";
 
@@ -59,7 +60,13 @@ function severityToSarifLevel(severity: string): "error" | "warning" | "note" {
 
 function normalizeArtifactUri(filePath: string | undefined, flightId: string): string {
   if (filePath && filePath.trim()) {
-    return filePath.replace(/\\/g, "/").replace(/^\.\//, "");
+    const raw = filePath.trim();
+    const rel = isAbsolute(raw) ? relative(process.cwd(), raw) : raw;
+    const posix = rel.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (posix && !posix.startsWith("..") && !posix.startsWith("/")) {
+      return posix;
+    }
+    return `flights/${basename(raw)}`;
   }
   return `flights/${flightId}.ulg`;
 }

@@ -669,6 +669,7 @@ export function evaluateGate(
       ...(report.coverage?.not_exercised ?? []).map((name) => ({ name, reason: "not_exercised" })),
       ...(report.coverage?.incomplete ?? []).map((name) => ({ name, reason: "incomplete" })),
       ...(report.coverage?.error ?? []).map((name) => ({ name, reason: "error" })),
+      ...(report.coverage?.not_applicable ?? []).map((name) => ({ name, reason: "not_applicable" })),
     ];
 
     for (const rawPattern of options.requireChecks) {

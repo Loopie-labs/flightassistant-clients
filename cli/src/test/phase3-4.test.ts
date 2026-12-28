@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { FlightReport } from "@flightassistant/client";
-import { parseCliArgs } from "../args.js";
+import { commandUsageText, parseCliArgs } from "../args.js";
 import { runCli } from "../cli.js";
 import { evaluateGate } from "../report-filter.js";
 import { buildSarifLog } from "../sarif.js";
@@ -101,6 +101,19 @@ test("buildSarifLog emits SARIF 2.1.0, excludes waived findings, and includes mi
   assert.equal(bat.level, "warning");
   assert.equal(bat.locations[0].physicalLocation.artifactLocation.uri, "flight-logs/test.ulg");
   assert.equal(bat.properties.analyzer_version, "2.5.0");
+
+  // Absolute paths outside cwd are normalized to a clean relative URI (no leading slash)
+  const sarifAbs = buildSarifLog([{ report, filePath: "/tmp/some-runner/after.ulg" }], "1.8.0");
+  const uriAbs = sarifAbs.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri;
+  assert.ok(!uriAbs.startsWith("/") && !uriAbs.startsWith(".."));
+  assert.equal(uriAbs, "flights/after.ulg");
+});
+
+test("commandUsageText returns verify help and requireChecks reports not_applicable", () => {
+  assert.match(commandUsageText("verify"), /--verdict-flight/);
+  const ev = evaluateGate(makeReport(), { failOn: "none", requireChecks: ["fixed_wing"] });
+  assert.equal(ev.failed, true);
+  assert.ok(ev.missing_required_checks.includes("fixed_wing (not_applicable)"));
 });
 
 test("parseCliArgs parses --require-checks, --sarif, and verify command flags", () => {

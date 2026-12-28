@@ -934,6 +934,25 @@ Examples:
   completion: `Usage: fa completion <bash|zsh|fish>
 
 Print shell tab-completion script to stdout.`,
+  verify: `Usage: fa verify <file.ulg|flight_id> --verdict-flight <earlier_flight_id> [options]
+
+Verify whether a later flight shows that a confirmed problem recorded on an earlier flight is gone.
+
+Options:
+  --verdict-flight <id>     Earlier flight ID whose verdict is being verified (required)
+  --verdict-id <id>         Specific verdict ID when that flight has several
+  --label <text>            Optional label when uploading a local .ulg file
+  --timeout <sec>           Max seconds to wait for analysis (default: 300)
+  --md / --json             Format output as Markdown or JSON
+  -o, --out <file>          Write output to a file
+  --eval-out <file.json>    Write machine-readable verification JSON
+  --quiet                   Suppress progress output
+
+Exit codes:
+  0  fixed (every expectation holds)
+  3  still_there, change_not_made, or not_tested
+  1  runtime or API error
+  2  invalid arguments`,
 };
 
 export function commandUsageText(command: string): string {
